@@ -1,3 +1,6 @@
+// REV 037/25DEC26 - fun_fact cevabi tekrar etmez; yarim cumle kesmesi kalkti (sigan tam cumle yoksa UZUN BIRAKILDI); Venus ornegi duzeltildi
+// REV 036/25DEC26 - fun_fact siniri 95 -> 60 (tek satir 44px); ornekler konu disi 3 cumle, kopyalama yasak
+// REV 035/25DEC26 - fun_fact tek cumle max 95 karakter (asarsa 1 kez kisalttirilir, sonra kesilir); fun fact gorseli ayni konu + genis plan
 // REV 034/27EKI26 - icerik dogrulama gecisi (lib/icerik-dogrula.js): questions[].dogrulama + Telegram ozet satiri. Duzeltme YOK
 // REV 033/19SEP26 - ekran_basligi/intro_title/konu_duyuru_audio_text/outro_audio_text questions.json a YAZILIYOR (uretiliyordu ama dusuruluyordu)
 /**
@@ -133,6 +136,91 @@ CRITICAL:
 `;
 }
 
+// ─── FUN FACT UZUNLUĞU ───────────────────────────────────────────────────
+// Cevap ekranında tek satır şerit: en fazla 60 karakter (** işaretleri sayılmaz, ekranda görünmez).
+const FUN_FACT_MAX = 60;
+const funFactUzunluk = (t) => String(t || "").replace(/\*\*/g, "").trim().length;
+
+// Şeride sığmayan ünlem/emoji temizliği
+function funFactTemizle(t) {
+  return String(t || "")
+    .replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\u200d\ufe0f]/gu, "")
+    .replace(/!+/g, ".")
+    .replace(/\s+/g, " ")
+    .replace(/\s+([.,?])/g, "$1")
+    .trim();
+}
+
+// Metindeki sınıra sığan TAM cümleyi döner, yoksa "". ASLA cümle ortasından kesmez (Jess bu metni okuyor).
+function funFactSiganCumle(t) {
+  const x = String(t || "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+  const KISALTMA = /(?:^|\s)(?:St|Mt|Dr|Mr|Mrs|Ms|Jr|Sr|vs|etc|approx|No|[A-Za-z]|(?:[A-Za-z]\.)+[A-Za-z])\.$/i; // "Mt. Everest", "U.S. zoos"
+  const cumleler = [];
+  let tampon = "";
+  for (const parca of x.split(/(?<=[.?])\s+/)) {
+    tampon = tampon ? `${tampon} ${parca}` : parca;
+    if (KISALTMA.test(tampon)) continue;
+    cumleler.push(tampon);
+    tampon = "";
+  }
+  return cumleler.find((c, i) =>
+    /[.?]$/.test(c) && c.length >= 20 && c.length <= FUN_FACT_MAX &&
+    // Sonraki cümle zamirle başlıyorsa tek başına anlamsız kalır
+    (i === 0 || !/^(they|it|its|their|this|that|these|those|he|she|his|her|but|and|so|then)\b/i.test(c))
+  ) || "";
+}
+
+// Sınırı aşan fun fact'leri TEK Gemini çağrısıyla kısalttırır. Hâlâ uzunsa sığan tam cümleyi
+// alır, o da yoksa metni UZUN BIRAKIR (şerit iki satıra geçer).
+// answer_audio_text fun_fact'ten kurulduğu için ondan ÖNCE çağrılmalı. Çağrı patlarsa üretim durmaz.
+async function funFactleriKisalt(questions, model) {
+  for (const q of questions) if (q.fun_fact) q.fun_fact = funFactTemizle(q.fun_fact);
+  const uzunlar = questions
+    .map((q, index) => ({ index, fun_fact: q.fun_fact }))
+    .filter(x => funFactUzunluk(x.fun_fact) > FUN_FACT_MAX);
+  if (!uzunlar.length) return;
+
+  console.log(`✂ ${uzunlar.length} fun fact ${FUN_FACT_MAX} karakteri aşıyor, Gemini'ye kısalttırılıyor...`);
+  try {
+    const result = await model.generateContent(
+`Shorten each fun_fact for a kids quiz (ages 4-12).
+Rules:
+- EXACTLY ONE sentence, MAX ${FUN_FACT_MAX} characters including spaces. Aim for 35-55.
+- Keep the single most interesting TRUE fact and drop the rest. Do NOT add new information.
+- Do NOT reduce it to just a name ('A baby X is called Y' is forbidden).
+- Same language as the input. No exclamation marks, no emoji, end with a period.
+- You may keep **bold** markers on 1-2 key words.
+Return JSON only: {"results":[{"index":0,"fun_fact":"..."}]}
+
+INPUT:
+${JSON.stringify(uzunlar)}`);
+    const json = JSON.parse(result.response.text().trim());
+    for (const x of json.results || []) {
+      const yeni = funFactTemizle(x.fun_fact);
+      if (/[.?]$/.test(yeni) && uzunlar.some(u => u.index === x.index)) questions[x.index].fun_fact = yeni;
+    }
+  } catch (e) {
+    console.warn(`⚠ Fun fact kısaltma çağrısı başarısız: ${e.message.substring(0, 200)}`);
+  }
+
+  for (const { index, fun_fact: eski } of uzunlar) {
+    const q = questions[index];
+    const uzunluk = funFactUzunluk(q.fun_fact);
+    if (uzunluk > FUN_FACT_MAX) {
+      const tam = funFactSiganCumle(q.fun_fact) || funFactSiganCumle(eski);
+      if (tam) {
+        console.warn(`⚠ Soru ${index + 1}: fun fact hâlâ ${uzunluk} karakter, sığan tam cümle kullanıldı: "${tam}"`);
+        q.fun_fact = tam;
+      } else {
+        if (funFactUzunluk(eski) < uzunluk) q.fun_fact = eski;
+        console.warn(`⚠ Soru ${index + 1}: fun fact UZUN BIRAKILDI (${funFactUzunluk(q.fun_fact)} karakter): "${q.fun_fact}"`);
+      }
+    } else {
+      console.log(`   Soru ${index + 1}: ${funFactUzunluk(eski)} → ${uzunluk} karakter`);
+    }
+  }
+}
+
 async function icerikUret(konu, nSoruArg = null, isWyrArg = null) {
   const effectiveCount = nSoruArg !== null ? nSoruArg : QUESTION_COUNT;
   const effectiveIsWyr = isWyrArg !== null ? isWyrArg : IS_WYR;
@@ -231,7 +319,15 @@ Each question object MUST have ALL these fields:
 - **options**: Array of 3 short answers (1-3 words each)
 - **correct_answer**: Index 0, 1, 2, or 3
 - **difficulty**: "easy", "medium", or "hard"
-- **fun_fact**: Short fact sentence (used in answer_audio_text)
+- **fun_fact**: EXACTLY ONE sentence, MAX ${FUN_FACT_MAX} CHARACTERS including spaces (used in answer_audio_text and shown as a one-line strip on screen)
+  * Must teach a REAL, true fact. For animal topics: how the baby grows, how its family cares for it, or how it differs from the adult. For other topics: an equally concrete fact about the same subject.
+  * The fun fact must NOT restate the answer or repeat the baby animal's name as its only content. The viewer already knows the answer at this point. Teach something NEW about the subject: how it grows, how its parents care for it, how it differs from the adult, where it lives, what it eats. A sentence of the form 'A baby X is called Y' is forbidden.
+  * NO exclamation marks, NO emoji. End with a period.
+  * Examples of the right length and tone:
+    "Acorns need two years to grow on some oak trees."
+    "A violin has four strings and about seventy parts."
+    "Venus spins the opposite way to Earth."
+  * Do not reuse the example sentences. They show length and tone only.
 - **question_audio_text**: Full sentence Jess SPEAKS when posing the question (includes all 3 options)
 - **answer_audio_text**: Full sentence Jess SPEAKS when revealing the answer (includes fun fact)
 
@@ -345,13 +441,13 @@ JSON OUTPUT (must be valid JSON, no markdown):
       "question_text": "Short on-screen text",
       "show_image": true,
       "image_prompt": "image showing the question subject — describe what you see, NO style words",
-      "fun_fact_image_prompt": "image illustrating the fun fact (different scene — e.g. if fun_fact is 'Pizza invented in Naples 1889', show a chef in Naples 1889)",
+      "fun_fact_image_prompt": "SAME subject as image_prompt, but a WIDE shot showing its surroundings, family or home — describe what you see, NO style words",
       "options": ["A_short", "B_short", "C_short"],
       "option_flags": ["🇮🇹", "🇹🇷", "🇫🇷", "🇪🇸"],
       "option_emojis": ["🍕", "🌮", "🍜"],
       "correct_answer": 0,
       "difficulty": "easy",
-      "fun_fact": "Fun fact sentence.",
+      "fun_fact": "One sentence, max ${FUN_FACT_MAX} characters, no exclamation mark.",
       "question_audio_text": "Question N. [question_text] Is it A: [opt1], B: [opt2], C: [opt3], or D: [opt4]?",
       "answer_audio_text": "The correct answer is [Letter]: [correct option]! [fun_fact]"
     }
@@ -374,7 +470,11 @@ CRITICAL:
 - Answers SHORT (1-3 words)
 - question_audio_text MUST include all 3 options spoken out loud
 - answer_audio_text MUST include fun_fact at the end
-- **fun_fact_image_prompt MUST illustrate the fun fact narrative** (different scene from question image - e.g. if fun fact is about Eiffel Tower being 330m tall, show the Eiffel Tower with measurement; if about pizza invented in Naples 1889, show a chef in Naples 1889)
+- **fun_fact_image_prompt MUST show the SAME SUBJECT as image_prompt**, never a different subject. The answer screen fades from the question image to this one, so the link must be obvious.
+  * The difference is the ANGLE and FRAMING: use a WIDER shot, show the place, and show an animal with its family or in its habitat. For objects, food or places: the same thing in its wider setting.
+  * If image_prompt is a close-up, fun_fact_image_prompt MUST be a wide shot. Never repeat the same framing.
+  * Fit the fun_fact when possible, but the same subject always comes first.
+  * Example: image_prompt "Close-up of a duckling on a pond" -> fun_fact_image_prompt "Wide shot of a mother duck and her ducklings swimming together, pond and reeds around them"
 - fun_fact_image_prompt: describe scene content ONLY, NO TEXT, NO style words (same rule as image_prompt)
 - **option_flags**: ALWAYS include flag emojis array (4 items). Logic:
   * If options are COUNTRIES (e.g. "Italy", "France", "Japan", "Brazil"): use country flag emojis ["🇮🇹","🇫🇷","🇯🇵"]
@@ -480,7 +580,7 @@ HIGHLIGHTED WORDS (for animated text on screen)
 
 In **question_text** and **fun_fact**, mark 1-3 key words with **bold** markers using \`**word**\` syntax:
 - Highlight the most important or interesting concept words
-- Example fun_fact: "**Lions** are the only cats that live in groups called **prides**!"
+- Example fun_fact (format only, do not reuse): "A **violin** has four strings and about **seventy** parts."
 - Example question_text: "Which animal can hold its breath for **22 minutes**?"
 - Keep it natural — only highlight words that deserve emphasis
 - DO NOT highlight more than 3 words per sentence
@@ -560,6 +660,9 @@ TOPIC EMOJIS (for intro screen emoji band)
         json.questions = json.questions.slice(0, effectiveCount);
       }
       
+      // Fun fact şeride sığsın (answer_audio_text aşağıda fun_fact'ten kurulur, önce kısalt)
+      if (!effectiveIsWyr) await funFactleriKisalt(json.questions, model);
+
       // Validation
       for (let i = 0; i < json.questions.length; i++) {
         const q = json.questions[i];

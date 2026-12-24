@@ -1,10 +1,12 @@
+// REV 002/25DEC26 - long soru ekrani: QuestionTitle, KeywordTitle, NumberStar, CountdownRing eklendi
 // REV 001/26MAY26 - HighlightedText + idle bounce
 import React from "react";
 import { useCurrentFrame, useVideoConfig, interpolate, spring } from "remotion";
-import { BRAND, FONTS, ThemeColor, THEME_COLORS } from "../styles/theme";
+import { BRAND, FONTS, ThemeColor, THEME_COLORS, SORU_EKRANI } from "../styles/theme";
 import { BurstBadge } from "./BurstBadge";
 import { TopBar } from "./TopBar";
 import { HighlightedText } from "./HighlightedText";
+import { selectColoredIndices } from "../utils/colorWords";
 
 interface QuizHeaderProps {
   questionNumber: number;
@@ -284,3 +286,138 @@ export const QuizHeader: React.FC<QuizHeaderProps> = ({
 };
 
 export { BurstBadge as StarBadge } from "./BurstBadge";
+
+// ═══ LONG SORU EKRANI ════════════════════════════════════════════════════
+// Yukaridaki QuizHeader shorts ve Would You Rather tarafindan kullaniliyor, degismedi.
+
+const CHAR_W = 0.64; // Fredoka 700 buyuk harf yaklasik genislik orani
+
+const strokeText = (stroke: number): React.CSSProperties => ({
+  fontFamily: FONTS.soru,
+  fontWeight: 700,
+  textTransform: "uppercase",
+  WebkitTextStroke: `${stroke}px ${SORU_EKRANI.lacivert}`,
+  paintOrder: "stroke fill",
+  filter: "drop-shadow(0 14px 0 rgba(27,17,71,.6))",
+});
+
+/** Sahne 1: soru metni. 3 satira sigmayan uzun sorularda font kuculur. */
+export const QuestionTitle: React.FC<{ text: string; opacity: number; scale: number }> = ({ text, opacity, scale }) => {
+  const boxWidth = 1140; // solda yildiz, sagda marka rozeti icin pay
+  const words = text.replace(/\*\*/g, "").split(/\s+/).filter(Boolean);
+  const lineCount = (fs: number) => {
+    const max = boxWidth / (fs * CHAR_W);
+    let lines = 1, len = 0;
+    for (const w of words) {
+      if (len > 0 && len + 1 + w.length > max) { lines++; len = w.length; }
+      else len += (len > 0 ? 1 : 0) + w.length;
+    }
+    return lines;
+  };
+  let fontSize = 124;
+  while (fontSize > 60 && lineCount(fontSize) > 3) fontSize -= 4;
+  return (
+    <div
+      style={{
+        position: "absolute", top: 44, left: "50%", width: boxWidth, zIndex: 20,
+        transform: `translateX(-50%) scale(${scale})`, transformOrigin: "50% 30%", opacity,
+        textAlign: "center", fontSize, lineHeight: 0.95,
+        ...strokeText(Math.round((18 * fontSize) / 124)),
+      }}
+    >
+      <HighlightedText text={text} baseColor="#FFFFFF" palette={SORU_EKRANI.vurgu} />
+    </div>
+  );
+};
+
+/** Sorunun anahtar kelimesi: once **isaretli** kelime, yoksa en uzun anlamli kelime. */
+export function questionKeyword(text: string): string {
+  const clean = (w: string) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+  const pick = (s: string) => {
+    const words = s.replace(/\*\*/g, "").split(/\s+/).map(clean).filter(Boolean);
+    const [i] = selectColoredIndices(words, 1);
+    return words[i ?? words.length - 1] ?? "";
+  };
+  const marked = text.match(/\*\*(.+?)\*\*/);
+  return (marked && pick(marked[1])) || pick(text);
+}
+
+/** Sahne 2-4a: "DUCK?" */
+export const KeywordTitle: React.FC<{ word: string; opacity: number; scale: number }> = ({ word, opacity, scale }) => {
+  if (!word) return null;
+  const fontSize = Math.min(188, Math.floor(1140 / ((word.length + 1) * CHAR_W)));
+  return (
+    <div
+      style={{
+        position: "absolute", top: 36, left: 0, right: 0, zIndex: 20, opacity,
+        transform: `scale(${scale})`, textAlign: "center", fontSize, lineHeight: 1,
+        color: SORU_EKRANI.mavi, whiteSpace: "nowrap",
+        ...strokeText(Math.round((22 * fontSize) / 188)),
+      }}
+    >
+      {word}?
+    </div>
+  );
+};
+
+/** Sahne 1: sol ustte sari yildiz soru numarasi. */
+export const NumberStar: React.FC<{ number: number; opacity: number; scale: number }> = ({ number, opacity, scale }) => {
+  const frame = useCurrentFrame();
+  const points = Array.from({ length: 10 }, (_, i) => {
+    const a = ((i * 36 - 90) * Math.PI) / 180;
+    const r = i % 2 === 0 ? 45 : 29;
+    return `${(50 + r * Math.cos(a)).toFixed(1)},${(52 + r * Math.sin(a)).toFixed(1)}`;
+  }).join(" ");
+  return (
+    <div
+      style={{
+        position: "absolute", top: 26, left: 36, width: 210, height: 210, zIndex: 20, opacity,
+        transform: `scale(${scale}) rotate(${Math.sin(frame * 0.07) * 4}deg)`,
+        filter: "drop-shadow(0 10px 0 rgba(27,17,71,.6))",
+      }}
+    >
+      <svg width={210} height={210} viewBox="0 0 100 100" style={{ position: "absolute", inset: 0 }}>
+        <polygon points={points} fill={SORU_EKRANI.sari} stroke={SORU_EKRANI.lacivert} strokeWidth={5} strokeLinejoin="round" />
+      </svg>
+      <div
+        style={{
+          position: "absolute", inset: 0, top: 6, display: "flex", alignItems: "center", justifyContent: "center",
+          fontFamily: FONTS.soru, fontWeight: 700, fontSize: number > 9 ? 72 : 86, lineHeight: 1, color: SORU_EKRANI.lacivert,
+        }}
+      >
+        {number}
+      </div>
+    </div>
+  );
+};
+
+/** Sahne 3: sol ustte halka geri sayim. */
+export const CountdownRing: React.FC<{ startFrame: number; durationFrames: number; opacity: number }> = ({
+  startFrame, durationFrames, opacity,
+}) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const left = Math.max(0, Math.min(durationFrames, durationFrames - (frame - startFrame)));
+  const inSecond = ((frame - startFrame) % fps) / fps;
+  const r = 66, circ = 2 * Math.PI * r;
+  return (
+    <div style={{ position: "absolute", top: 34, left: 48, width: 164, height: 164, zIndex: 20, opacity }}>
+      <svg width={164} height={164} style={{ position: "absolute", inset: 0, transform: "rotate(-90deg)" }}>
+        <circle cx={82} cy={82} r={r} fill={SORU_EKRANI.lacivert} stroke={SORU_EKRANI.lacivert} strokeWidth={30} />
+        <circle
+          cx={82} cy={82} r={r} fill="none" stroke={SORU_EKRANI.sari} strokeWidth={16} strokeLinecap="round"
+          strokeDasharray={circ} strokeDashoffset={circ * (1 - left / durationFrames)}
+        />
+      </svg>
+      <div
+        style={{
+          position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center",
+          fontFamily: FONTS.soru, fontWeight: 700, fontSize: 88, lineHeight: 1, color: "#FFFFFF",
+          transform: `scale(${interpolate(inSecond, [0, 0.25], [1.25, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })})`,
+        }}
+      >
+        {Math.max(1, Math.ceil(left / fps))}
+      </div>
+    </div>
+  );
+};

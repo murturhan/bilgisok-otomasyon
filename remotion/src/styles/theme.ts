@@ -1,3 +1,5 @@
+// REV 003/25DEC26 - sahne 1 perdesi acildi (fotograf gorunsun)
+// REV 002/25DEC26 - dort sahneli soru ekrani: renkler, Fredoka 700, faz sureleri (4s dusunme blogu, 0.8s reveal)
 // REV 001/19SEP26 - ses seviyeleri shared/ses-seviyeleri.js ten re-export
 /**
  * GeniMini Tests - Theme System (Quiz Blitz tarzı)
@@ -31,6 +33,22 @@ export { SES } from "../../../shared/ses-seviyeleri.js";
 export const FONTS = {
   display: '"Lilita One", "Fredoka", "Luckiest Guy", Arial Black, sans-serif',
   body: '"Fredoka", "Nunito", Arial, sans-serif',
+  // Long soru ekrani - her zaman fontWeight 700 ile (Fredoka'nin en kalini)
+  soru: '"Fredoka", "Nunito", Arial, sans-serif',
+};
+
+// ─── LONG SORU EKRANI RENKLERİ ───────────────────────
+export const SORU_EKRANI = {
+  lacivert: "#1b1147",
+  sari: "#FFD21E",
+  mavi: "#5BE9FF",
+  vurgu: ["#FFD21E", "#FF5CA8", "#5BE9FF"],
+  harf: { A: "#FF4D6D", B: "#3D7BFF", C: "#28C76F" },
+  dogruZemin: "#5CF08A",
+  dogruKontur: "#10381f",
+  dogruHarf: "#19A357",
+  dogruMetin: "#0d3b22",
+  perdeSoru: "linear-gradient(180deg, rgba(28,16,80,.62), rgba(28,16,80,.26) 40%, rgba(10,70,110,.34))",
 };
 
 // ─── BRAND ───────────────────────────────────────────
@@ -166,17 +184,19 @@ export const FIXED_FRAMES = {
   // question_audio_duration'a dinamik bağlı, en az bu kadar
   showMin: FPS * 1,        // 1s minimum show fazı
   
-  // Geri sayım - progress bar dolan/boşalan
-  countdown: FPS * 5,      // 5s tam
+  // Soru sesi bitince: 1s şıklar girer (sahne 2) + düşünmenin ilk 2s'i (sahne 3)
+  countdown: FPS * 3,
+  // Sahne 2 uzunluğu (countdown'un içinde)
+  optionsIn: FPS * 1,
   
-  // Drum roll - cevap reveal'inden önce gerilim
-  drumRoll: FPS * 1,       // 1s (sadece drum çalıyor)
+  // Drum roll - düşünmenin son 1s'i (sahne 3 toplam 3s)
+  drumRoll: FPS * 1,
   
-  // Drum sonrası sessiz bekleme - kullanıcı talebi: 'drum çaldıktan sonra bekleyecek, doğru cevabı göstermeden'
-  silentPause: FPS * 1,    // 1s sessizlik (drum bitti, henüz reveal yok, gerilim)
+  // Drum sonrası sessiz bekleme - 25DEC26'da kaldırıldı (düşünme tam 3s)
+  silentPause: 0,
   
-  // Reveal correct (büyük cevap büyüyor) 
-  revealCorrect: FPS * 2,  // 2s
+  // Sahne 4a: doğru cevap ortaya uçar
+  revealCorrect: Math.round(FPS * 0.8),  // 0.8s
   
   // Fun fact ekranı
   funFact: FPS * 5,        // 5s (çocuk okuma hızı için)

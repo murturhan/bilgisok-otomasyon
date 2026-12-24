@@ -1,7 +1,8 @@
+// REV 002/25DEC26 - long soru ekrani: BrandPill eklendi (dikey etiket intro/outro/shorts icin aynen)
 // REV 001/26MAY26 - idle bounce eklendi
 import React from "react";
 import { useCurrentFrame } from "remotion";
-import { BRAND, FONTS } from "../styles/theme";
+import { BRAND, FONTS, SORU_EKRANI } from "../styles/theme";
 
 interface VerticalBrandTagProps {
   text?: string;
@@ -67,3 +68,19 @@ export const VerticalBrandTag: React.FC<VerticalBrandTagProps> = ({
     </div>
   );
 };
+
+/** Long soru ekrani: dikey serit yerine sag ustte rozet. */
+export const BrandPill: React.FC<{ text?: string }> = ({ text = "GENIMINI TESTS" }) => (
+  <div
+    style={{
+      position: "absolute", top: 34, right: 40, zIndex: 60,
+      display: "flex", alignItems: "center", gap: 14, padding: "10px 26px 10px 16px",
+      background: "rgba(27,17,71,.85)", border: "5px solid #FFFFFF", borderRadius: 999,
+      fontFamily: FONTS.soru, fontWeight: 700, fontSize: 32, lineHeight: 1, color: "#FFFFFF",
+      whiteSpace: "nowrap", textTransform: "uppercase",
+    }}
+  >
+    <div style={{ width: 32, height: 32, borderRadius: "50%", background: SORU_EKRANI.sari }} />
+    {text}
+  </div>
+);

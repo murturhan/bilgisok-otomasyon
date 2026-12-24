@@ -1,3 +1,5 @@
+// REV 032/25DEC26 - long: siklar sahne 1'de okunmaya basladiklari anda girer, sahne 1 aydinlatildi
+// REV 031/25DEC26 - long soru ekrani dort sahneli tam ekran duzene gecti (LongStage), shorts aynen
 // REV 030/25EKI26 - fact videosu fact bolumu acilinca 0'dan baslar (ImageCard videoFrom); devam eden soru videosu sifirlanmaz
 // REV 029/25EKI26 - fact bolumu: fact videosu > soru videosu (kaldigi yerden surer) > fact gorseli
 // REV 028/19EKI26 - video sabit 5s yerine kendi suresi kadar oynar (Loop + video_durations)
@@ -17,16 +19,18 @@ import {
   Loop,
   getInputProps,
 } from "remotion";
-import { BRAND, FONTS, FIXED_FRAMES, FPS, ThemeColor, highlightPalette, SES } from "../styles/theme";
+import { BRAND, FONTS, FIXED_FRAMES, FPS, ThemeColor, highlightPalette, SES, SORU_EKRANI } from "../styles/theme";
 import { Question, JessPoses } from "../types/schemas";
-import { JessCharacter } from "../components/JessCharacter";
-import { QuizHeader } from "../components/QuizHeader";
-import { AnswerCard, AnswerState } from "../components/AnswerCard";
+import { JessCharacter, JessStage, SpeechBubble } from "../components/JessCharacter";
+import { QuizHeader, QuestionTitle, KeywordTitle, NumberStar, CountdownRing, questionKeyword } from "../components/QuizHeader";
+import { MediaLayer, QuestionScrim, EdgeScrim, BottomStripe } from "../components/BackgroundLayer";
+import { AnswerCard, AnswerState, AnswerPill, CorrectCard, PILL_HEIGHT, PILL_LIFTS } from "../components/AnswerCard";
 import { LiquidProgressBar } from "../components/LiquidProgressBar";
-import { VerticalBrandTag } from "../components/VerticalBrandTag";
+import { VerticalBrandTag, BrandPill } from "../components/VerticalBrandTag";
 import { AnimatedBackground, getPatternForQuestion } from "../components/AnimatedBackground";
 import { GlassesIcon } from "../components/BrandAssets";
 import { HighlightedText } from "../components/HighlightedText";
+import { TwemojiText } from "../components/TwemojiText";
 import { computeQuestionPhases } from "../utils/timing";
 
 interface QuestionSceneProps {
@@ -75,6 +79,8 @@ export const QuestionScene: React.FC<QuestionSceneProps> = ({
   const isVertical = height > width;
   
   const phases = computeQuestionPhases(question);
+  // Geri sayim sesleri: long'da siklar yerlestikten sonra (sahne 3) baslar
+  const thinkFrom = phases.countdown + (isVertical ? 0 : FIXED_FRAMES.optionsIn);
   
   const inShow = frame < phases.countdown;
   const inCountdown = frame >= phases.countdown && frame < phases.drumRoll;
@@ -175,7 +181,7 @@ export const QuestionScene: React.FC<QuestionSceneProps> = ({
   const pattern = getPatternForQuestion(questionNumber - 1);
   const frameBorderColor = highlightPalette[(questionNumber - 1) % highlightPalette.length];
 
-  return (
+  const scene = (
     <AbsoluteFill style={{
       opacity: fadeOut * enterOpacity,
       transform: `translateX(${(slideOutX + enterSlideX)}%) scale(${sceneScale})`,
@@ -197,12 +203,12 @@ export const QuestionScene: React.FC<QuestionSceneProps> = ({
       
       {/* SFX */}
       {sfx_progress && (
-        <Sequence from={phases.countdown} durationInFrames={FIXED_FRAMES.countdown}>
+        <Sequence from={thinkFrom} durationInFrames={phases.drumRoll - thinkFrom}>
           <Audio src={staticFile(sfx_progress)} volume={SES.SFX_PROGRESS} />
         </Sequence>
       )}
       {sfx_tick && (
-        <Sequence from={phases.drumRoll - (3 * FPS)} durationInFrames={3 * FPS}>
+        <Sequence from={thinkFrom} durationInFrames={phases.drumRoll - thinkFrom}>
           <Audio src={staticFile(sfx_tick)} volume={SES.SFX_TICK} loop />
         </Sequence>
       )}
@@ -228,21 +234,16 @@ export const QuestionScene: React.FC<QuestionSceneProps> = ({
         </Sequence>
       )}
       {/* POP - şıklar çıkarken: card[0]=show+8, card[1]=show+26, card[2]=show+44 (ENTRY_OFFSET=8, STAGGER=18) */}
-      {sfx_pop_single && (
-        <Sequence from={phases.show + 8} durationInFrames={30}>
-          <Audio src={staticFile(sfx_pop_single)} volume={SES.SFX_POP} />
-        </Sequence>
-      )}
-      {sfx_pop_single && (
-        <Sequence from={phases.show + 26} durationInFrames={30}>
-          <Audio src={staticFile(sfx_pop_single)} volume={SES.SFX_POP} />
-        </Sequence>
-      )}
-      {sfx_pop_double && (
-        <Sequence from={phases.show + 44} durationInFrames={30}>
-          <Audio src={staticFile(sfx_pop_double)} volume={SES.SFX_POP} />
-        </Sequence>
-      )}
+      {/* LONG: siklar seste okunmaya basladiklari anda girer */}
+      {[0, 1, 2].map((i) => {
+        const src = i === 2 ? sfx_pop_double : sfx_pop_single;
+        const from = isVertical ? phases.show + 8 + i * 18 : optionsReadFrame(question, phases.countdown) + OPTION_ENTER + i * OPTION_STAGGER;
+        return src ? (
+          <Sequence key={i} from={from} durationInFrames={30}>
+            <Audio src={staticFile(src)} volume={SES.SFX_POP} />
+          </Sequence>
+        ) : null;
+      })}
       {/* POP - fun fact ekranı açılınca */}
       {sfx_pop_single && (
         <Sequence from={phases.funFact} durationInFrames={30}>
@@ -250,6 +251,20 @@ export const QuestionScene: React.FC<QuestionSceneProps> = ({
         </Sequence>
       )}
       
+      {!isVertical && (
+        <LongStage
+          question={question}
+          imageSrc={imageSrc}
+          funFactImageSrc={funFactImageSrc}
+          videoSrc={videoSrc}
+          funFactVideoSrc={funFactVideoSrc}
+          questionNumber={questionNumber}
+          jessPoses={jessPoses}
+          phases={phases}
+        />
+      )}
+      
+      {isVertical && (<>
       {/* HEADER - soru fazında BurstBadge, fact fazında DID YOU KNOW + yeşil pill */}
       <QuizHeader
         questionNumber={questionNumber}
@@ -271,7 +286,7 @@ export const QuestionScene: React.FC<QuestionSceneProps> = ({
       />
       
       {/* ANA İÇERİK */}
-      {isVertical ? (
+      {(
         <ShortsLayout
           question={question}
           imageSrc={currentImageSrc}
@@ -291,42 +306,6 @@ export const QuestionScene: React.FC<QuestionSceneProps> = ({
           localFrame={frame}
           borderColor={frameBorderColor}
         />
-      ) : (
-        <LongLayout
-          question={question}
-          imageSrc={currentImageSrc}
-          funFactImageSrc={funFactImageSrc}
-          videoSrc={videoSrc}
-          funFactVideoSrc={funFactVideoSrc}
-          theme={theme}
-          phases={phases}
-          inFunFact={inFunFact}
-          isRevealed={isRevealed}
-          revealImageTransition={revealImageTransition}
-          width={width}
-          height={height}
-          localFrame={frame}
-          borderColor={frameBorderColor}
-        />
-      )}
-      
-      {/* PROGRESS BAR - sadece LONG'ta absolute, shorts'ta layout içinde */}
-      {!isVertical && (inCountdown || inDrumRoll || inSilentPause) && (
-        <div
-          style={{
-            position: "absolute",
-            bottom: 80,
-            left: 200,
-            right: 200,
-            zIndex: 20,
-          }}
-        >
-          <LiquidProgressBar
-            startFrame={phases.countdown}
-            durationFrames={FIXED_FRAMES.countdown}
-            height={60}
-          />
-        </div>
       )}
       
       {/* JESS - soru fazlarında, fun fact'te YOK */}
@@ -339,6 +318,8 @@ export const QuestionScene: React.FC<QuestionSceneProps> = ({
           animate
         />
       )}
+      
+      </>)}
       
       {/* TRANSITION FLASH - kısa beyaz parlama efekti, geçişler için */}
       {inTransition && (
@@ -356,6 +337,16 @@ export const QuestionScene: React.FC<QuestionSceneProps> = ({
           }}
         />
       )}
+    </AbsoluteFill>
+  );
+
+  if (isVertical) return scene;
+  // Marka rozeti ve sari serit sahne kaymasinin disinda: sorular arasinda sabit kalir
+  return (
+    <AbsoluteFill>
+      {scene}
+      <BrandPill />
+      <BottomStripe />
     </AbsoluteFill>
   );
 };
@@ -383,167 +374,227 @@ interface LayoutProps {
   borderColor?: string;
 }
 
-const LongLayout: React.FC<LayoutProps> = ({
-  question, imageSrc, funFactImageSrc, videoSrc, funFactVideoSrc, phases,
-  inFunFact, isRevealed, revealImageTransition, width, height,
-  localFrame, borderColor = BRAND.white,
+// ═══ LONG SORU EKRANI — dort sahne ═══════════════════════════════════════
+//   1) show        : Jess soruyu okur; siklar okunmaya baslayinca sagdan girer, Jess sola kayar
+//   2) countdown   : anahtar kelime gelir, Jess cikar (1s)
+//   3) +1s         : dusunme + geri sayim (3s), Jess yok
+//   4a) reveal     : dogru sik ortaya ucar (0.8s)
+//   4b) funFact    : fun fact gorseline gecis, serit
+const OPTION_ENTER = 2;
+const OPTION_STAGGER = 5;
+const ROW_BOTTOM = 62;
+const ROW_GAP = 26;
+const ROW_RIGHT = 58;
+
+/**
+ * Siklarin seste okunmaya basladigi kare: soru cumlesinin TTS metnindeki BITIS orani x ses uzunlugu.
+ * TTS metni "Question 1. <soru> Is it A: ..." seklinde; bastaki "Question 1." da sure tuttugu icin
+ * sorunun uzunlugu degil, bittigi konum kullanilir.
+ */
+function optionsReadFrame(question: Question, audioFrames: number): number {
+  const clean = (s: unknown) => String(s || "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+  const full = clean((question as any).question_audio_text);
+  const text = clean(question.question_text);
+  const at = full.toLowerCase().indexOf(text.toLowerCase());
+  // Soru metni seste birebir gecmiyorsa siklarin basladigi "A:" / "A)" aranir, o da yoksa sesin yarisi
+  const marker = full.search(/\bA\s*[:)]/);
+  const end = text && at >= 0 ? at + text.length : marker;
+  const ratio = full && end > 0 && end < full.length ? end / full.length : 0.5;
+  // Son sik da soru sesi bitmeden yerine otursun
+  return Math.max(0, Math.min(Math.round(audioFrames * ratio), audioFrames - 24));
+}
+
+interface LongStageProps {
+  question: Question;
+  imageSrc: string;
+  funFactImageSrc?: string;
+  videoSrc?: string;
+  funFactVideoSrc?: string;
+  questionNumber: number;
+  jessPoses: JessPoses;
+  phases: ReturnType<typeof computeQuestionPhases>;
+}
+
+const LongStage: React.FC<LongStageProps> = ({
+  question, imageSrc, funFactImageSrc, videoSrc, funFactVideoSrc, questionNumber, jessPoses, phases,
 }) => {
-  const bodyTop = 345;  // long header 293 + 52 padding (resim biraz daha aşağı)
-  const bodyBottom = 200;
-  
-  const colGap = 50;
-  const leftWidth = Math.floor((width - 100 - colGap) * 0.5);
-  const rightWidth = width - 100 - colGap - leftWidth;
+  const frame = useCurrentFrame();
+  const { fps, width, height } = useVideoConfig();
+  const readAt = optionsReadFrame(question, phases.countdown);
+  const optionsAt = phases.countdown;
+  const thinkAt = optionsAt + FIXED_FRAMES.optionsIn;
+  const revealAt = phases.reveal;
+  const factAt = phases.funFact;
 
-  // ŞIK KARTI TAŞMA DÜZELTMESİ:
-  // AnswerCard reveal'de büyüyor (revealedCorrect scale 1.15 × correctPulse ~1.03 ≈ 1.185).
-  // Kart kolon genişliğini birebir doldurduğu için büyüyen kart sağ kenardan taşıyordu.
-  // Kolona yatay padding bırakıyoruz: kart dar olur ama MAX ölçekte bile kolonun içinde kalır.
-  //   p = W * (S-1) / (2S)   →   (W-2p) * (S-1)/2 = p  (büyüme payı = padding)
-  // Kolon zaten sağda 50px kenar boşluğu bırakıyor (talimat: en az 40px). ✓
-  const ANSWER_MAX_SCALE = 1.15 * 1.03;
-  const answerPadX = Math.ceil((rightWidth * (ANSWER_MAX_SCALE - 1)) / (2 * ANSWER_MAX_SCALE));
-  
-  const imageHeight = Math.min(height - bodyTop - bodyBottom, 600);
-  // Fact modunda alan 1/3 büyük (kullanıcı talebi)
-  const factHeight = Math.min(height - bodyTop - bodyBottom, 800);
-  
-  // ─── Görsel mod ───
-  // DEFAULT net: resim hep net (blur YOK). show_image=false → flu (reveal'a kadar bulanık). surpriz: "?" placeholder (sadece image_show_mode ile)
-  const showMode: string = (question as any).image_show_mode
-    || (question.show_image === false ? 'flu' : 'net');
-  const showImageClear = showMode !== 'surpriz';
-  const afterReveal = localFrame >= phases.reveal;
-  const blurAmount = showMode === 'flu' && !afterReveal ? 18 : 0;
+  const ramp = (from: number, len: number, a = 0, b = 1) =>
+    interpolate(frame, [from, from + len], [a, b], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const pop = (from: number, damping = 13, stiffness = 130) =>
+    spring({ frame: frame - from, fps, config: { damping, stiffness } });
+  const smooth = (from: number, len: number) => {
+    const t = ramp(from, len);
+    return t * t * (3 - 2 * t);
+  };
 
-  // fuse: surpriz (hidden image) + flu (blur) her iki modda da yanar
-  const hasFuse = !showImageClear || showMode === 'flu';
-  let fusePhase = 0;
-  let burstActive = false;
-  let burstLocalFrame = 0;
-  if (hasFuse) {
-    if (localFrame >= phases.countdown && localFrame < phases.silentPause) {
-      const fuseDuration = phases.silentPause - phases.countdown;
-      fusePhase = Math.min(1, (localFrame - phases.countdown) / fuseDuration);
-    } else if (localFrame >= phases.silentPause) {
-      fusePhase = 1;
-    }
-    burstActive = localFrame >= phases.reveal && localFrame < phases.reveal + 35;
-    burstLocalFrame = burstActive ? localFrame - phases.reveal : 0;
-  }
+  // ─── Arka plan ───
+  const clear = ramp(optionsAt, 12);     // sahne 1 → 2
+  const vivid = ramp(thinkAt, 10);       // sahne 2 → 3
+  const fact = smooth(factAt, 15);       // 4a → 4b (0.5s)
+  // Cevabi ele veren gorseller (flu / surpriz) cevaba kadar gizli kalir
+  const showMode: string = (question as any).image_show_mode || (question.show_image === false ? "flu" : "net");
+  const hide = showMode === "net" ? 0 : 1 - ramp(revealAt, 8);
+  const placeholder = showMode === "surpriz" ? hide : 0;
+  const blur = Math.max(2 * (1 - clear), showMode === "flu" ? 18 * hide : 0);
+  const look = {
+    brightness: 0.96 - 0.02 * clear + 0.1 * vivid,
+    saturate: 1 + 0.3 * vivid,
+    contrast: 1 + 0.1 * vivid,
+  };
+  // SLOT BAZLI: fact videosu > soru videosu (kaldigi yerden surer) > fact gorseli > soru gorseli
+  const hasFactLayer = !!funFactVideoSrc || (!videoSrc && !!funFactImageSrc);
+
+  // ─── Siklar ───
+  const rowExpand = smooth(thinkAt - 8, 12);
+  const rowLeft = 318 + (58 - 318) * rowExpand;
+  const slotAt = (left: number) => (width - left - ROW_RIGHT - 2 * ROW_GAP) / 3;
+  const letters: Array<"A" | "B" | "C"> = ["A", "B", "C"];
+  const correct = question.correct_answer;
+  const flags = question.option_flags;
+  const finalSlot = slotAt(58);
+  const dim = ramp(revealAt, 8);
+
+  // ─── Jess ───
+  // Siklar girerken ortadan sola kuculerek kayar, sahne 2'de kadrajdan cikar
+  const toLeft = smooth(readAt, 9);
+  const exit = smooth(thinkAt - 8, 9);
+  const jessIn = pop(revealAt, 15, 120);
+
+  const keyword = questionKeyword(question.question_text);
+  const swap = ramp(optionsAt, 6);
+
+  // ─── Fun fact seridi ───
+  const factText = (question.fun_fact || "").replace(/\*\*/g, "").trim();
+  const stripInner = width - 318 - ROW_RIGHT - 12 - 80;
+  const charsAt = (fs: number) => Math.floor(stripInner / (fs * 0.53));
+  const factFont = factText.length <= charsAt(44)
+    ? 44
+    : Math.max(24, Math.min(38, Math.floor((stripInner * 2 * 0.94) / (factText.length * 0.53))));
 
   return (
-    <div
-      style={{
-        position: "absolute",
-        top: bodyTop,
-        left: 50,
-        right: 50,
-        bottom: bodyBottom,
-      }}
-    >
-      {!inFunFact ? (
-        // SORU MODU: 2 sütun (resim sol, şıklar sağ) - eski layout
-        <div style={{ display: "flex", gap: colGap, height: "100%" }}>
-          <div
-            style={{
-              width: leftWidth,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <ImageCard
-              src={imageSrc}
-              videoSrc={videoSrc}
-              width={leftWidth}
-              height={imageHeight}
-              isReveal={isRevealed}
-              revealTransition={revealImageTransition}
-              blurAmount={blurAmount}
-              fusePhase={fusePhase}
-              burstActive={burstActive}
-              burstLocalFrame={burstLocalFrame}
-              showAsPlaceholder={showMode === 'surpriz' && !isRevealed}
-              borderColor={borderColor}
-            />
-          </div>
-
-          <div
-            style={{
-              width: rightWidth,
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "center",
-              gap: 22,
-              // reveal büyümesi kolonun dışına taşmasın (sağda 50px kenar boşluğu korunur)
-              paddingLeft: answerPadX,
-              paddingRight: answerPadX,
-              boxSizing: "border-box",
-            }}
-          >
-            <AnswerStack
-              options={question.options}
-              flags={question.option_flags}
-              correctAnswer={question.correct_answer}
-              isRevealed={isRevealed}
-              phases={phases}
-              large
-              questionAudioDuration={question.question_audio_duration}
-            />
-          </div>
-        </div>
-      ) : (
-        // FACT MODU: 2 sütun — resim SOL, panel SAĞ (gözlük panel altında)
-        (() => {
-          const sideGap = 20;
-          const factColWidth = Math.floor((width - 100 - sideGap) / 2);
-          const factColHeight = Math.floor(height - bodyTop - bodyBottom);
-
-          return (
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "row",
-                alignItems: "flex-start",
-                justifyContent: "center",
-                gap: sideGap,
-                width: "100%",
-                height: factColHeight,
-              }}
-            >
-              {/* SOL: Resim */}
-              <ImageCard
-                src={funFactImageSrc || imageSrc}
-                // SLOT BAZLI: fact videosu > soru videosu > fact gorseli. Fact gorseli sadece hic video
-                // yoksa gorunur (her zaman uretildigi icin eskiden fact bolumu hep duragan kaliyordu).
-                // Soru videosu bastan baslamaz: LoopedVideo sahne karesine gore konumlanir, kaldigi yerden surer.
-                videoSrc={funFactVideoSrc || videoSrc}
-                // Fact videosu fact bolumu acilinca 0'dan baslar; devam eden soru videosu sifirlanmaz
-                videoFrom={funFactVideoSrc ? phases.funFact : undefined}
-                width={factColWidth}
-                height={factColHeight}
-                isReveal={false}
-                revealTransition={1}
-                showAsPlaceholder={question.show_image === false && !funFactImageSrc && !funFactVideoSrc && !videoSrc}
-                borderColor={borderColor}
-              />
-
-              {/* SAĞ: Fact paneli (gözlük panel içinde altında) */}
-              <FunFactPanel
-                text={question.fun_fact}
-                showFrame={phases.funFact}
-                isVertical={false}
-                boxWidth={factColWidth}
-                boxHeight={factColHeight}
-                hideGlasses={false}
-              />
-            </div>
-          );
-        })()
+    <AbsoluteFill style={{ overflow: "hidden" }}>
+      <MediaLayer src={imageSrc} videoSrc={videoSrc} blur={blur} {...look} />
+      {placeholder > 0 && (
+        <AbsoluteFill style={{ opacity: placeholder, background: "linear-gradient(135deg, #FFD700 0%, #FF6B9D 50%, #6B5B95 100%)" }} />
       )}
-    </div>
+      {hasFactLayer && frame >= revealAt && (
+        <MediaLayer
+          src={funFactImageSrc}
+          videoSrc={funFactVideoSrc || undefined}
+          videoFrom={funFactVideoSrc ? factAt : undefined}
+          opacity={fact}
+          {...look}
+        />
+      )}
+      <QuestionScrim opacity={1 - clear} />
+      <EdgeScrim opacity={clear} topHeight={330 - 30 * fact} />
+
+      {/* Emoji gorselleri CDN'den gelir; kartlar acilmadan once tarayici onbellegine alinir */}
+      <div style={{ position: "absolute", left: -500, top: 0, fontSize: 40, opacity: 0 }}>
+        <TwemojiText text={`${(flags || []).join("")}🎉`} />
+      </div>
+
+      {/* SAHNE 1 */}
+      {swap < 1 && (
+        <>
+          <NumberStar number={questionNumber} opacity={1 - swap} scale={pop(phases.show + 4, 10, 120)} />
+          <QuestionTitle text={question.question_text} opacity={ramp(phases.show + 4, 6) * (1 - swap)} scale={0.85 + 0.15 * pop(phases.show + 4)} />
+        </>
+      )}
+      {frame < optionsAt && (
+        <JessStage
+          src={jessPoses.question}
+          height={730 - 290 * toLeft}
+          centerX={width / 2 + (196 - width / 2) * toLeft}
+          bottom={-40 + 45 * toLeft - 760 * (1 - pop(phases.show + 3, 14, 110))}
+        />
+      )}
+
+      {/* SAHNE 2 */}
+      {frame >= optionsAt && frame < thinkAt + 1 && (
+        <>
+          <JessStage
+            src={jessPoses.thinking}
+            height={730 - 290 * toLeft}
+            centerX={width / 2 + (196 - width / 2) * toLeft - 520 * exit}
+            bottom={-40 + 45 * toLeft}
+          />
+          <SpeechBubble text="Let me think!" left={40 - 520 * exit} bottom={465} scale={pop(optionsAt, 12, 200)} />
+        </>
+      )}
+
+      {/* SAHNE 2-4a: anahtar kelime, SAHNE 3: geri sayim */}
+      {frame >= optionsAt && fact < 1 && (
+        <KeywordTitle word={keyword} opacity={ramp(optionsAt + 2, 5) * (1 - ramp(factAt, 6))} scale={0.6 + 0.4 * pop(optionsAt + 2, 11, 170)} />
+      )}
+      {frame >= thinkAt && frame < revealAt + 6 && (
+        <CountdownRing startFrame={thinkAt} durationFrames={revealAt - thinkAt} opacity={ramp(thinkAt, 5) * (1 - ramp(revealAt, 6))} />
+      )}
+
+      {/* SIKLAR */}
+      {frame >= readAt && (
+        <div style={{ position: "absolute", left: rowLeft, right: ROW_RIGHT, bottom: ROW_BOTTOM, display: "flex", gap: ROW_GAP, zIndex: 5 }}>
+          {question.options.map((text, i) => (
+            <AnswerPill
+              key={i}
+              index={i}
+              letter={letters[i]}
+              text={text}
+              flag={flags?.[i]}
+              slotWidth={slotAt(rowLeft)}
+              // tasma yok (ease-out): kart Jess'in veya yandaki sikkin ustune binmesin
+              offsetX={Math.pow(1 - ramp(readAt + OPTION_ENTER + i * OPTION_STAGGER, 11), 3) * width}
+              dim={i === correct ? 0 : dim}
+              hidden={i === correct && frame >= revealAt}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* SAHNE 4 */}
+      {frame >= revealAt && (
+        <>
+          {/* 4b'de Jess kuculur: fotografin orta bandi (y 250-700) acik kalir */}
+          <JessStage src={jessPoses.correct} height={600 - 240 * fact} centerX={-420 + 630 * jessIn - 78 * fact} bottom={0} />
+          {fact < 1 && (
+            <SpeechBubble text="Correct! 🎉" left={60} bottom={610} scale={pop(revealAt + 6, 11, 180) * (1 - fact)} />
+          )}
+          <CorrectCard
+            index={correct}
+            letter={letters[correct]}
+            text={question.options[correct]}
+            flag={flags?.[correct]}
+            slotWidth={finalSlot}
+            startX={58 + finalSlot / 2 + correct * (finalSlot + ROW_GAP)}
+            startY={height - ROW_BOTTOM - PILL_HEIGHT / 2 + PILL_LIFTS[correct]}
+            fly={pop(revealAt, 14, 140)}
+            dock={fact}
+          />
+        </>
+      )}
+      {frame >= factAt && factText && (
+        <div
+          style={{
+            position: "absolute", left: 318, right: ROW_RIGHT, bottom: 262, zIndex: 30,
+            boxSizing: "border-box", padding: "11px 40px", borderRadius: 999,
+            background: "rgba(27,17,71,.92)", border: `6px solid ${SORU_EKRANI.sari}`,
+            fontFamily: FONTS.soru, fontWeight: 700, fontSize: factFont, lineHeight: 1.08,
+            color: BRAND.white, textAlign: "center", textWrap: "balance",
+            opacity: fact, transform: `translateY(${40 * (1 - fact)}px)`,
+          } as React.CSSProperties}
+        >
+          <TwemojiText text={factText} />
+        </div>
+      )}
+    </AbsoluteFill>
   );
 };
 
