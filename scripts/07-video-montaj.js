@@ -1,3 +1,4 @@
+// REV 028/25ARA26 - Shorts engeli kaldirildi
 // REV 027/19EKI26 - video sureleri ffprobe ile olculup inputProps.video_durations olarak Remotion'a verilir (sabit 5s dongu kalkti)
 // REV 025/19SEP26 - loudnorm ciktisina -ar 48000: AAC 96 kHz e tasiniyordu
 /**
@@ -449,8 +450,6 @@ async function main() {
 
   try {
     console.log(`Job: ${JOB_ID}`);
-    // GECİCİ: Shorts format disabled
-    if (JOB_ID && JOB_ID.endsWith("S")) throw new Error("Shorts şimdilik desteklenmiyor");
     const job = await jobOku(JOB_ID);
 
     try {

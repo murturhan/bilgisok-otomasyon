@@ -1,3 +1,4 @@
+// REV 039/25ARA26 - Shorts engeli kaldirildi
 // REV 038/25DEC26 - yeni alan: anahtar (ekrandaki en fazla iki kelimelik soru ozeti, ? isaretini Remotion ekler)
 // REV 037/25DEC26 - fun_fact cevabi tekrar etmez; yarim cumle kesmesi kalkti (sigan tam cumle yoksa UZUN BIRAKILDI); Venus ornegi duzeltildi
 // REV 036/25DEC26 - fun_fact siniri 95 -> 60 (tek satir 44px); ornekler konu disi 3 cumle, kopyalama yasak
@@ -1246,8 +1247,6 @@ TOPIC EMOJIS (for intro screen emoji band)
 async function main() {
   try {
     console.log(`Job: ${JOB_ID}, Format: ${FORMAT}`);
-    // GECİCİ: Shorts format disabled
-    if (FORMAT === "shorts") throw new Error("Shorts şimdilik desteklenmiyor");
 
     const konu = KONU_OVERRIDE || await konuHavuzundanAl(TARIH, INDEX);
     console.log(`Konu: ${konu}${KONU_OVERRIDE ? " (override)" : ""}`);

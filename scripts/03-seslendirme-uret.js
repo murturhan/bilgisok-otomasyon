@@ -1,3 +1,4 @@
+// REV 013/25ARA26 - Shorts engeli kaldirildi
 // REV 012/19SEP26 - hata bildirimi: Telegram ILK + duz metin, sessiz yutma kaldirildi
 /**
  * 03 - Seslendirme v8 (topic-announce + outro-announce eklendi)
@@ -285,8 +286,6 @@ async function main() {
   
   try {
     console.log(`Job: ${JOB_ID}`);
-    // GECİCİ: Shorts format disabled
-    if (JOB_ID && JOB_ID.endsWith("S")) throw new Error("Shorts şimdilik desteklenmiyor");
     const job = await jobOku(JOB_ID);
 
     await jobGuncelle(JOB_ID, { ses_status: "running" });

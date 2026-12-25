@@ -1,3 +1,4 @@
+// REV 086/25ARA26 - Shorts acildi: Telegram engeli silindi, /uret-form format secimi (shorts varsayilan 3 MC)
 // REV 085/27EKI26 - Onay 2: icerik dogrulama (questions[].dogrulama) - supheli kart kenarligi + rozet + gerekce, ustte ozet
 // REV 084/18EKI26 - Onay 2 tek Yukle butonu (gorsel/video tur algilama), slot gorsel+video state temizligi, basarisiz yukleme takibi + submit onayi + edits._yukleme_hatalari
 // REV 083/17EKI26 - Onay 2: video da aninda /api/upload-medya (base64 yok, % ilerleme, yukleme bitmeden gonder kilitli) + siskin alan raporu + ekran_basligi konudan turetme fallback
@@ -1417,11 +1418,6 @@ async function handleTelegram(request, env, ctx) {
     const parts = data.split(":");
     if (parts[0] === "quiz" && parts.length >= 4) {
       const format            = parts[1];
-      // GECİCİ: Shorts desteklenmiyor
-      if (format === "shorts") {
-        ctx.waitUntil(telegramMesajAt(chatId, "⚠️ Shorts format şimdilik devre dışı. Lütfen Long seçin.", env));
-        return new Response("OK", { status: 200 });
-      }
       const tarih             = parts[2];
       const idx               = parts[3];
       const mode              = parts[4] || "full";
@@ -2486,6 +2482,13 @@ textarea{min-height:80px}
   <textarea id="konu" placeholder="Örn: Dinosaurs, Ocean Animals, Space Exploration, Ancient Egypt..."></textarea>
 </div>
 <div class="card">
+  <label class="lbl">Video Formatı</label>
+  <select id="video_format" onchange="formatDegisti()">
+    <option value="long" selected>Long (yatay)</option>
+    <option value="shorts">Shorts (dikey)</option>
+  </select>
+</div>
+<div class="card">
   <label class="lbl">Soru Tipi Dağılımı</label>
   <div class="row2">
     <div>
@@ -2530,12 +2533,19 @@ function updateTotal(){
   var wyr=parseInt(document.getElementById('wyr_count').value)||0;
   document.getElementById('total_soru').textContent=mc+wyr;
 }
+// Sadece varsayilan sayiyi degistirir, elle girilen sayiya dokunmaz
+function formatDegisti(){
+  var shorts=document.getElementById('video_format').value==='shorts';
+  var el=document.getElementById('mc_count');
+  if(el.value===(shorts?'15':'3')){el.value=shorts?'3':'15';updateTotal();}
+}
 async function submitForm(){
   var konu=document.getElementById('konu').value.trim();
   var mc=parseInt(document.getElementById('mc_count').value)||0;
   var wyr=parseInt(document.getElementById('wyr_count').value)||0;
   var dil=document.getElementById('dil').value;
   var gorsel_stili=document.getElementById('gorsel_stili').value;
+  var video_format=document.getElementById('video_format').value;
   var include_intro=document.getElementById('include_intro').checked;
   var include_outro=document.getElementById('include_outro').checked;
   var st=document.getElementById('status');
@@ -2546,7 +2556,7 @@ async function submitForm(){
   st.style.display='block';st.className='';st.textContent='⏳ Gönderiliyor...';
   try{
     var r=await fetch('/uret-form-submit',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({konu,mc_count:mc,wyr_count:wyr,n_soru:mc+wyr,dil,gorsel_stili,chat_id:CHAT_ID,include_intro,include_outro})});
+      body:JSON.stringify({konu,mc_count:mc,wyr_count:wyr,n_soru:mc+wyr,dil,gorsel_stili,chat_id:CHAT_ID,include_intro,include_outro,video_format})});
     var d=await r.json();
     if(d.ok){
       st.className='ok';
@@ -2570,7 +2580,7 @@ async function submitForm(){
 async function handleUretFormSubmit(request, env, ctx) {
   let body;
   try { body = await request.json(); } catch { return json({ ok: false, error: "Invalid JSON" }, 400); }
-  const { konu, mc_count, wyr_count, n_soru, dil, gorsel_stili, chat_id, include_intro, include_outro } = body;
+  const { konu, mc_count, wyr_count, n_soru, dil, gorsel_stili, chat_id, include_intro, include_outro, video_format } = body;
   if (!konu || !chat_id) return json({ ok: false, error: "konu ve chat_id zorunlu" }, 400);
 
   const now = new Date();
@@ -2608,7 +2618,7 @@ async function handleUretFormSubmit(request, env, ctx) {
             tarih,
             index:          "0",
             chat_id:        String(chat_id),
-            video_format:   "long",
+            video_format:   video_format === "shorts" ? "shorts" : "long",
             test_mode:      "false",
             question_type:  questionType,
             konu_override:  konu,
