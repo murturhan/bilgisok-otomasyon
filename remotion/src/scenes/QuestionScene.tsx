@@ -1,3 +1,6 @@
+// REV 035/25DEC26 - long: sahne 4'te Jess dogru sikkin bos yuvasina girer, Correct balonu kalkti; anahtar kelime question.anahtar'dan
+// REV 034/25DEC26 - long: sahne 4'te Jess sagdan girer, fun fact seridi sola alindi; anahtar kelime buyume payi 1.04
+// REV 033/25DEC26 - long: Jess sahne 1'de sol kenarda, okunan sik vurgulanir, soru numarasi hep ekranda
 // REV 032/25DEC26 - long: siklar sahne 1'de okunmaya basladiklari anda girer, sahne 1 aydinlatildi
 // REV 031/25DEC26 - long soru ekrani dort sahneli tam ekran duzene gecti (LongStage), shorts aynen
 // REV 030/25EKI26 - fact videosu fact bolumu acilinca 0'dan baslar (ImageCard videoFrom); devam eden soru videosu sifirlanmaz
@@ -22,7 +25,7 @@ import {
 import { BRAND, FONTS, FIXED_FRAMES, FPS, ThemeColor, highlightPalette, SES, SORU_EKRANI } from "../styles/theme";
 import { Question, JessPoses } from "../types/schemas";
 import { JessCharacter, JessStage, SpeechBubble } from "../components/JessCharacter";
-import { QuizHeader, QuestionTitle, KeywordTitle, NumberStar, CountdownRing, questionKeyword } from "../components/QuizHeader";
+import { QuizHeader, QuestionTitle, KeywordTitle, NumberStar, CountdownRing, keywordFor } from "../components/QuizHeader";
 import { MediaLayer, QuestionScrim, EdgeScrim, BottomStripe } from "../components/BackgroundLayer";
 import { AnswerCard, AnswerState, AnswerPill, CorrectCard, PILL_HEIGHT, PILL_LIFTS } from "../components/AnswerCard";
 import { LiquidProgressBar } from "../components/LiquidProgressBar";
@@ -375,7 +378,7 @@ interface LayoutProps {
 }
 
 // ═══ LONG SORU EKRANI — dort sahne ═══════════════════════════════════════
-//   1) show        : Jess soruyu okur; siklar okunmaya baslayinca sagdan girer, Jess sola kayar
+//   1) show        : Jess solda soruyu okur; siklar okunmaya baslayinca sagdan girer, okunan sik vurgulanir
 //   2) countdown   : anahtar kelime gelir, Jess cikar (1s)
 //   3) +1s         : dusunme + geri sayim (3s), Jess yok
 //   4a) reveal     : dogru sik ortaya ucar (0.8s)
@@ -461,19 +464,35 @@ const LongStage: React.FC<LongStageProps> = ({
   const flags = question.option_flags;
   const finalSlot = slotAt(58);
   const dim = ramp(revealAt, 8);
+  // Okunan sik: siklarin girdigi kareden sahne 1'in sonuna kalan sure uce bolunur, sirayla A, B, C
+  const readSlot = (optionsAt - readAt) / 3;
+  const readFade = Math.min(fps * 0.25, readSlot / 2);
+  const reading = (i: number) => {
+    const from = readAt + i * readSlot;
+    return Math.min(ramp(from, readFade), 1 - ramp(from + readSlot - readFade, readFade));
+  };
 
   // ─── Jess ───
-  // Siklar girerken ortadan sola kuculerek kayar, sahne 2'de kadrajdan cikar
+  // Sahne 1'de sol kenarda (left -40, bottom -20, 620px); siklar girerken yerinde kuculur, sahne 2'de cikar
   const toLeft = smooth(readAt, 9);
   const exit = smooth(thinkAt - 8, 9);
   const jessIn = pop(revealAt, 15, 120);
+  // Sahne 4: Jess, dogru sikkin alt sirada bosalttigi yuvaya girer (A soldan, B alttan, C sagdan).
+  // 4b'de fun fact seridinin altina sigacak kadar kuculur.
+  const winHeight = 560 - 280 * fact;
+  const winSlotX = 58 + finalSlot / 2 + correct * (finalSlot + ROW_GAP);
+  const winX = winSlotX - 0.078 * winHeight + (correct - 1) * 700 * (1 - jessIn); // 0.078: poz PNG'de govde merkezin saginda
+  const winBottom = -20 - (correct === 1 ? 640 * Math.max(0, 1 - jessIn) : 0);
+  const jessHeight = 620 - 180 * toLeft;
+  const jessX = 270 - 74 * toLeft; // poz kare: 620 / 2 - 40 = 270
+  const jessBottom = -20 + 25 * toLeft;
 
-  const keyword = questionKeyword(question.question_text);
+  const keyword = keywordFor((question as any).anahtar, question.question_text);
   const swap = ramp(optionsAt, 6);
 
   // ─── Fun fact seridi ───
   const factText = (question.fun_fact || "").replace(/\*\*/g, "").trim();
-  const stripInner = width - 318 - ROW_RIGHT - 12 - 80;
+  const stripInner = width - 2 * 188 - 12 - 80;
   const charsAt = (fs: number) => Math.floor(stripInner / (fs * 0.53));
   const factFont = factText.length <= charsAt(44)
     ? 44
@@ -499,22 +518,22 @@ const LongStage: React.FC<LongStageProps> = ({
 
       {/* Emoji gorselleri CDN'den gelir; kartlar acilmadan once tarayici onbellegine alinir */}
       <div style={{ position: "absolute", left: -500, top: 0, fontSize: 40, opacity: 0 }}>
-        <TwemojiText text={`${(flags || []).join("")}🎉`} />
+        <TwemojiText text={(flags || []).join("")} />
       </div>
+
+      {/* Soru numarasi her sahnede sabit; geri sayim halkasi etrafina cizilir */}
+      <NumberStar number={questionNumber} scale={pop(phases.show + 4, 10, 120)} />
 
       {/* SAHNE 1 */}
       {swap < 1 && (
-        <>
-          <NumberStar number={questionNumber} opacity={1 - swap} scale={pop(phases.show + 4, 10, 120)} />
-          <QuestionTitle text={question.question_text} opacity={ramp(phases.show + 4, 6) * (1 - swap)} scale={0.85 + 0.15 * pop(phases.show + 4)} />
-        </>
+        <QuestionTitle text={question.question_text} opacity={ramp(phases.show + 4, 6) * (1 - swap)} scale={0.85 + 0.15 * pop(phases.show + 4)} />
       )}
       {frame < optionsAt && (
         <JessStage
           src={jessPoses.question}
-          height={730 - 290 * toLeft}
-          centerX={width / 2 + (196 - width / 2) * toLeft}
-          bottom={-40 + 45 * toLeft - 760 * (1 - pop(phases.show + 3, 14, 110))}
+          height={jessHeight}
+          centerX={jessX}
+          bottom={jessBottom - 760 * (1 - pop(phases.show + 3, 14, 110))}
         />
       )}
 
@@ -523,9 +542,9 @@ const LongStage: React.FC<LongStageProps> = ({
         <>
           <JessStage
             src={jessPoses.thinking}
-            height={730 - 290 * toLeft}
-            centerX={width / 2 + (196 - width / 2) * toLeft - 520 * exit}
-            bottom={-40 + 45 * toLeft}
+            height={jessHeight}
+            centerX={jessX - 520 * exit}
+            bottom={jessBottom}
           />
           <SpeechBubble text="Let me think!" left={40 - 520 * exit} bottom={465} scale={pop(optionsAt, 12, 200)} />
         </>
@@ -533,7 +552,7 @@ const LongStage: React.FC<LongStageProps> = ({
 
       {/* SAHNE 2-4a: anahtar kelime, SAHNE 3: geri sayim */}
       {frame >= optionsAt && fact < 1 && (
-        <KeywordTitle word={keyword} opacity={ramp(optionsAt + 2, 5) * (1 - ramp(factAt, 6))} scale={0.6 + 0.4 * pop(optionsAt + 2, 11, 170)} />
+        <KeywordTitle text={keyword} opacity={ramp(optionsAt + 2, 5) * (1 - ramp(factAt, 6))} scale={0.6 + 0.4 * pop(optionsAt + 2, 15.4, 170)} />
       )}
       {frame >= thinkAt && frame < revealAt + 6 && (
         <CountdownRing startFrame={thinkAt} durationFrames={revealAt - thinkAt} opacity={ramp(thinkAt, 5) * (1 - ramp(revealAt, 6))} />
@@ -552,6 +571,7 @@ const LongStage: React.FC<LongStageProps> = ({
               slotWidth={slotAt(rowLeft)}
               // tasma yok (ease-out): kart Jess'in veya yandaki sikkin ustune binmesin
               offsetX={Math.pow(1 - ramp(readAt + OPTION_ENTER + i * OPTION_STAGGER, 11), 3) * width}
+              highlight={reading(i)}
               dim={i === correct ? 0 : dim}
               hidden={i === correct && frame >= revealAt}
             />
@@ -562,18 +582,14 @@ const LongStage: React.FC<LongStageProps> = ({
       {/* SAHNE 4 */}
       {frame >= revealAt && (
         <>
-          {/* 4b'de Jess kuculur: fotografin orta bandi (y 250-700) acik kalir */}
-          <JessStage src={jessPoses.correct} height={600 - 240 * fact} centerX={-420 + 630 * jessIn - 78 * fact} bottom={0} />
-          {fact < 1 && (
-            <SpeechBubble text="Correct! 🎉" left={60} bottom={610} scale={pop(revealAt + 6, 11, 180) * (1 - fact)} />
-          )}
+          <JessStage src={jessPoses.correct} height={winHeight} centerX={winX} bottom={winBottom} />
           <CorrectCard
             index={correct}
             letter={letters[correct]}
             text={question.options[correct]}
             flag={flags?.[correct]}
             slotWidth={finalSlot}
-            startX={58 + finalSlot / 2 + correct * (finalSlot + ROW_GAP)}
+            startX={winSlotX}
             startY={height - ROW_BOTTOM - PILL_HEIGHT / 2 + PILL_LIFTS[correct]}
             fly={pop(revealAt, 14, 140)}
             dock={fact}
@@ -583,7 +599,7 @@ const LongStage: React.FC<LongStageProps> = ({
       {frame >= factAt && factText && (
         <div
           style={{
-            position: "absolute", left: 318, right: ROW_RIGHT, bottom: 262, zIndex: 30,
+            position: "absolute", left: 188, right: 188, bottom: 262, zIndex: 30,
             boxSizing: "border-box", padding: "11px 40px", borderRadius: 999,
             background: "rgba(27,17,71,.92)", border: `6px solid ${SORU_EKRANI.sari}`,
             fontFamily: FONTS.soru, fontWeight: 700, fontSize: factFont, lineHeight: 1.08,

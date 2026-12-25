@@ -1,3 +1,4 @@
+// REV 005/25DEC26 - AnswerPill: okunan sik vurgusu (highlight: 1.06 buyume + sari kontur)
 // REV 004/25DEC26 - CorrectCard: emoji tik yerine SVG tik (yesil ustunde secilsin)
 // REV 003/25DEC26 - long soru ekrani: AnswerPill + CorrectCard eklendi (AnswerCard shorts icin aynen)
 // REV 002/25JUN26 - flag raw text → TwemojiText (Flagpedia image render)
@@ -238,16 +239,16 @@ const LetterCircle: React.FC<{ letter: string; size: number; border: number; col
 );
 
 /** Alt siradaki beyaz sik. */
-export const AnswerPill: React.FC<PillProps & { index: number; dim: number; hidden?: boolean; offsetX?: number }> = ({
-  letter, text, flag, slotWidth, index, dim, hidden = false, offsetX = 0,
+export const AnswerPill: React.FC<PillProps & { index: number; dim: number; highlight?: number; hidden?: boolean; offsetX?: number }> = ({
+  letter, text, flag, slotWidth, index, dim, highlight = 0, hidden = false, offsetX = 0,
 }) => (
   <div
     style={{
       flex: 1, minWidth: 0, height: PILL_HEIGHT, boxSizing: "border-box",
       display: "flex", alignItems: "center", gap: 16, padding: "0 26px 0 14px",
-      background: "#FFFFFF", border: `9px solid ${SORU_EKRANI.lacivert}`, borderRadius: 999,
+      background: "#FFFFFF", border: `9px solid ${lerpColor(SORU_EKRANI.lacivert, SORU_EKRANI.sari, highlight)}`, borderRadius: 999,
       boxShadow: "0 15px 0 rgba(27,17,71,.6), 0 28px 44px rgba(0,0,0,.55)",
-      transform: `translate(${offsetX}px, ${PILL_LIFTS[index]}px) rotate(${PILL_TILTS[index]}deg)`,
+      transform: `translate(${offsetX}px, ${PILL_LIFTS[index]}px) rotate(${PILL_TILTS[index]}deg) scale(${1 + 0.06 * highlight})`,
       opacity: lerp(1, 0.38, dim),
       filter: dim > 0 ? `grayscale(${0.85 * dim})` : undefined,
       visibility: hidden ? "hidden" : "visible",

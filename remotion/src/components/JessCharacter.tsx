@@ -1,3 +1,5 @@
+// REV 003/25DEC26 - Correct balonu kalkti: SpeechBubble'in saga bakan kuyrugu geri alindi
+// REV 002/25DEC26 - SpeechBubble: sagdan konumlama ve saga bakan kuyruk
 // REV 001/25DEC26 - long soru ekrani: JessStage + SpeechBubble eklendi (JessCharacter aynen)
 import React from "react";
 import { useCurrentFrame, interpolate, Img } from "remotion";

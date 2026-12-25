@@ -1,3 +1,4 @@
+// REV 038/25DEC26 - yeni alan: anahtar (ekrandaki en fazla iki kelimelik soru ozeti, ? isaretini Remotion ekler)
 // REV 037/25DEC26 - fun_fact cevabi tekrar etmez; yarim cumle kesmesi kalkti (sigan tam cumle yoksa UZUN BIRAKILDI); Venus ornegi duzeltildi
 // REV 036/25DEC26 - fun_fact siniri 95 -> 60 (tek satir 44px); ornekler konu disi 3 cumle, kopyalama yasak
 // REV 035/25DEC26 - fun_fact tek cumle max 95 karakter (asarsa 1 kez kisalttirilir, sonra kesilir); fun fact gorseli ayni konu + genis plan
@@ -221,6 +222,28 @@ ${JSON.stringify(uzunlar)}`);
   }
 }
 
+// ─── ANAHTAR KELİME ──────────────────────────────────────────────────────
+// Düşünme sahnesindeki büyük başlık ("BABY DUCK"). Kurala uymayan değer BOŞ bırakılır:
+// Remotion o zaman kelimeyi sorudan kendisi türetir. Kelime atarak kısaltılmaz, anlamı bozulur.
+function anahtarTemizle(q, dil) {
+  const sade = (t) => String(t || "")
+    .replace(/['’]/g, "")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const temiz = dil === "Turkish" ? sade(q.anahtar).toLocaleUpperCase("tr") : sade(q.anahtar).toUpperCase();
+  if (!temiz) return { anahtar: "", sebep: "boş geldi" };
+  const kelimeler = temiz.toLowerCase().split(" ");
+  if (kelimeler.length > 2) return { anahtar: "", sebep: `2 kelimeden uzun: "${temiz}"` };
+  // Bu başlık cevaptan ÖNCE ekranda: soruda geçmeyen bir cevap kelimesi varsa cevabı ele verir
+  const soru = sade(q.question_text).toLowerCase().split(" ");
+  const cevap = sade(q.options?.[q.correct_answer]).toLowerCase().split(" ");
+  if (kelimeler.some(k => k.length > 2 && cevap.includes(k) && !soru.includes(k))) {
+    return { anahtar: "", sebep: `cevabı ele veriyor: "${temiz}"` };
+  }
+  return { anahtar: temiz };
+}
+
 async function icerikUret(konu, nSoruArg = null, isWyrArg = null) {
   const effectiveCount = nSoruArg !== null ? nSoruArg : QUESTION_COUNT;
   const effectiveIsWyr = isWyrArg !== null ? isWyrArg : IS_WYR;
@@ -314,6 +337,17 @@ QUESTION OBJECT FORMAT
 
 Each question object MUST have ALL these fields:
 - **question_text**: Short text shown on screen — MAX 6 WORDS (e.g., "Which animal is this?")
+- **anahtar**: On-screen keyword shown big while the viewer thinks. AT MOST TWO WORDS, UPPERCASE, letters and digits only
+  * Sums up WHAT THE QUESTION ASKS, not only its topic. Use words from the question itself, never a synonym
+  * NO question mark (it is added on screen), NO other punctuation, NO emoji, NO ** markers
+  * It is visible BEFORE the answer: never include the correct answer
+  * One word is fine when it is enough, do not force a second word
+  * Examples:
+    "What is a baby duck called?" -> BABY DUCK
+    "What is a baby kangaroo called?" -> BABY KANGAROO
+    "Which country is famous for pizza?" -> PIZZA COUNTRY
+    "Which country is famous for biltong?" -> BILTONG COUNTRY
+    "Which dinosaur had three horns?" -> THREE HORNS
 - **image_prompt**: FLUX prompt for question's image — describe scene content ONLY (NO style words: cartoon, Pixar, 3D, anime, watercolor, realistic)
 - CRITICAL: image_prompt and fun_fact_image_prompt MUST NEVER contain ANY style adjectives. Forbidden words: cartoon, Pixar, 3D, animation, anime, watercolor, sketch, photorealistic, realistic, stylized. Just describe what the image shows (subject, action, environment, mood).
 - **options**: Array of 3 short answers (1-3 words each)
@@ -439,6 +473,7 @@ JSON OUTPUT (must be valid JSON, no markdown):
   "questions": [
     {
       "question_text": "Short on-screen text",
+      "anahtar": "MAX TWO WORDS",
       "show_image": true,
       "image_prompt": "image showing the question subject — describe what you see, NO style words",
       "fun_fact_image_prompt": "SAME subject as image_prompt, but a WIDE shot showing its surroundings, family or home — describe what you see, NO style words",
@@ -698,6 +733,9 @@ TOPIC EMOJIS (for intro screen emoji band)
         }
         if (!q.difficulty) q.difficulty = "medium";
         if (!q.fun_fact) q.fun_fact = "";
+        const { anahtar, sebep } = anahtarTemizle(q, effectiveDil);
+        q.anahtar = anahtar;
+        if (sebep) console.warn(`⚠ Soru ${i + 1}: anahtar kullanılmadı (${sebep}), Remotion sorudan türetecek`);
         
         // MC: stil per-slot kaydet
         q.question_image_stili = GORSEL_STILI_ENV;

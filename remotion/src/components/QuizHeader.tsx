@@ -1,3 +1,6 @@
+// REV 005/25DEC26 - KeywordTitle: metin question.anahtar'dan (yoksa eski turetme), 1. kelime sari, 2. kelime ve ? mavi
+// REV 004/25DEC26 - KeywordTitle: max-width 1360, font gercek harf genisligine gore kuculur (rozete degmez)
+// REV 003/25DEC26 - NumberStar kalici, CountdownRing yildizin etrafinda halka oldu
 // REV 002/25DEC26 - long soru ekrani: QuestionTitle, KeywordTitle, NumberStar, CountdownRing eklendi
 // REV 001/26MAY26 - HighlightedText + idle bounce
 import React from "react";
@@ -342,26 +345,47 @@ export function questionKeyword(text: string): string {
   return (marked && pick(marked[1])) || pick(text);
 }
 
-/** Sahne 2-4a: "DUCK?" */
-export const KeywordTitle: React.FC<{ word: string; opacity: number; scale: number }> = ({ word, opacity, scale }) => {
-  if (!word) return null;
-  const fontSize = Math.min(188, Math.floor(1140 / ((word.length + 1) * CHAR_W)));
+/** Ekrandaki anahtar kelime: 01'in urettigi `anahtar` alani; bossa sorudan turetilir. "?" KeywordTitle'da eklenir. */
+export function keywordFor(anahtar: unknown, questionText: string): string {
+  const text = String(anahtar ?? "").replace(/[*?!.]/g, "").replace(/\s+/g, " ").trim();
+  return text || questionKeyword(questionText);
+}
+
+// Fredoka 700 buyuk harf genislikleri (em) - fontun kendisinden olculdu
+const FREDOKA_W: Record<string, number> = {
+  A: 0.71, B: 0.61, C: 0.63, D: 0.66, E: 0.6, F: 0.61, G: 0.72, H: 0.65, I: 0.24, J: 0.53, K: 0.6, L: 0.57, M: 0.81,
+  N: 0.67, O: 0.72, P: 0.59, Q: 0.78, R: 0.6, S: 0.54, T: 0.64, U: 0.68, V: 0.73, W: 0.95, X: 0.69, Y: 0.64, Z: 0.6, "?": 0.48, " ": 0.25,
+};
+const KEYWORD_PEAK = 1.04; // giris animasyonunun en buyuk oldugu an
+// Yazi ortali (960), marka rozeti ~1545'te basliyor: en buyuk anda bile 8px bosluk kalsin
+const KEYWORD_SAFE = 2 * (1545 - 960 - 8);
+
+/** Sahne 2-4a: "BABY DUCK?" - birinci kelime sari, ikinci kelime ve soru isareti mavi. */
+export const KeywordTitle: React.FC<{ text: string; opacity: number; scale: number }> = ({ text, opacity, scale }) => {
+  if (!text) return null;
+  const [first, ...rest] = text.split(" ");
+  const em = [...`${text}?`.toUpperCase()].reduce((s, c) => s + (FREDOKA_W[c] ?? 0.7), 0);
+  // 22/188: kontur kalinliginin fonta orani
+  const widthAt = (fs: number) => (em + 22 / 188) * fs * KEYWORD_PEAK;
+  let fontSize = 188;
+  while (fontSize > 48 && widthAt(fontSize) > KEYWORD_SAFE) fontSize -= 2;
   return (
     <div
       style={{
-        position: "absolute", top: 36, left: 0, right: 0, zIndex: 20, opacity,
+        position: "absolute", top: 36, left: 0, right: 0, margin: "0 auto", maxWidth: 1360, zIndex: 20, opacity,
         transform: `scale(${scale})`, textAlign: "center", fontSize, lineHeight: 1,
         color: SORU_EKRANI.mavi, whiteSpace: "nowrap",
         ...strokeText(Math.round((22 * fontSize) / 188)),
       }}
     >
-      {word}?
+      <span style={{ color: SORU_EKRANI.sari }}>{first}</span>
+      {rest.length > 0 && ` ${rest.join(" ")}`}?
     </div>
   );
 };
 
-/** Sahne 1: sol ustte sari yildiz soru numarasi. */
-export const NumberStar: React.FC<{ number: number; opacity: number; scale: number }> = ({ number, opacity, scale }) => {
+/** Sol ustte sari yildiz soru numarasi (her sahnede). */
+export const NumberStar: React.FC<{ number: number; scale: number }> = ({ number, scale }) => {
   const frame = useCurrentFrame();
   const points = Array.from({ length: 10 }, (_, i) => {
     const a = ((i * 36 - 90) * Math.PI) / 180;
@@ -371,7 +395,7 @@ export const NumberStar: React.FC<{ number: number; opacity: number; scale: numb
   return (
     <div
       style={{
-        position: "absolute", top: 26, left: 36, width: 210, height: 210, zIndex: 20, opacity,
+        position: "absolute", top: 26, left: 36, width: 210, height: 210, zIndex: 20,
         transform: `scale(${scale}) rotate(${Math.sin(frame * 0.07) * 4}deg)`,
         filter: "drop-shadow(0 10px 0 rgba(27,17,71,.6))",
       }}
@@ -391,33 +415,25 @@ export const NumberStar: React.FC<{ number: number; opacity: number; scale: numb
   );
 };
 
-/** Sahne 3: sol ustte halka geri sayim. */
+/** Sahne 3: yildizin etrafinda bosalan geri sayim halkasi. */
 export const CountdownRing: React.FC<{ startFrame: number; durationFrames: number; opacity: number }> = ({
   startFrame, durationFrames, opacity,
 }) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const left = Math.max(0, Math.min(durationFrames, durationFrames - (frame - startFrame)));
-  const inSecond = ((frame - startFrame) % fps) / fps;
-  const r = 66, circ = 2 * Math.PI * r;
+  const left = Math.max(0, Math.min(1, 1 - (frame - startFrame) / durationFrames));
+  // Yildiz merkezi (141, 135), kontur dahil dis yaricapi 100px; halka 12px disindan, 10px kalin
+  const r = 100 + 12 + 5, size = 256, c = size / 2, circ = 2 * Math.PI * r;
   return (
-    <div style={{ position: "absolute", top: 34, left: 48, width: 164, height: 164, zIndex: 20, opacity }}>
-      <svg width={164} height={164} style={{ position: "absolute", inset: 0, transform: "rotate(-90deg)" }}>
-        <circle cx={82} cy={82} r={r} fill={SORU_EKRANI.lacivert} stroke={SORU_EKRANI.lacivert} strokeWidth={30} />
-        <circle
-          cx={82} cy={82} r={r} fill="none" stroke={SORU_EKRANI.sari} strokeWidth={16} strokeLinecap="round"
-          strokeDasharray={circ} strokeDashoffset={circ * (1 - left / durationFrames)}
-        />
-      </svg>
-      <div
-        style={{
-          position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center",
-          fontFamily: FONTS.soru, fontWeight: 700, fontSize: 88, lineHeight: 1, color: "#FFFFFF",
-          transform: `scale(${interpolate(inSecond, [0, 0.25], [1.25, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })})`,
-        }}
-      >
-        {Math.max(1, Math.ceil(left / fps))}
-      </div>
-    </div>
+    <svg
+      width={size} height={size}
+      style={{ position: "absolute", left: 141 - c, top: 135 - c, zIndex: 19, opacity, transform: "rotate(-90deg)" }}
+    >
+      {/* Acik renk fotografta sari halka secilsin diye ince lacivert zemin */}
+      <circle cx={c} cy={c} r={r} fill="none" stroke={SORU_EKRANI.lacivert} strokeOpacity={0.75} strokeWidth={18} />
+      <circle
+        cx={c} cy={c} r={r} fill="none" stroke={SORU_EKRANI.sari} strokeWidth={10}
+        strokeDasharray={circ} strokeDashoffset={circ * (1 - left)}
+      />
+    </svg>
   );
 };
