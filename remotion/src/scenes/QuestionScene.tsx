@@ -1,3 +1,4 @@
+// REV 036/25ARA26 - shorts: ilk soru giris gecisi yok (siyah kare), fun fact emojisi metnin altinda, beyaz kutu ekran icinde
 // REV 035/25DEC26 - long: sahne 4'te Jess dogru sikkin bos yuvasina girer, Correct balonu kalkti; anahtar kelime question.anahtar'dan
 // REV 034/25DEC26 - long: sahne 4'te Jess sagdan girer, fun fact seridi sola alindi; anahtar kelime buyume payi 1.04
 // REV 033/25DEC26 - long: Jess sahne 1'de sol kenarda, okunan sik vurgulanir, soru numarasi hep ekranda
@@ -158,7 +159,9 @@ export const QuestionScene: React.FC<QuestionSceneProps> = ({
   // YENİ SAHNE ENTER (her soru sahnesinin başında sağdan gelir)
   // Sahne phase 0'da başlar, ilk 8 frame sağdan slide-in eder
   const ENTER_LEN = 8;
-  const isEntering = frame < ENTER_LEN;
+  // SHORTS: ilk soru giris gecisi olmadan acilir (video siyah kareyle baslamasin)
+  const skipEnter = isVertical && questionNumber === 1;
+  const isEntering = !skipEnter && frame < ENTER_LEN;
   const enterSlideX = isEntering
     ? interpolate(frame, [0, ENTER_LEN], [120, 0], {
         extrapolateRight: "clamp",
@@ -272,7 +275,7 @@ export const QuestionScene: React.FC<QuestionSceneProps> = ({
       <QuizHeader
         questionNumber={questionNumber}
         questionText={question.question_text}
-        showFrame={phases.show}
+        showFrame={skipEnter ? -60 : phases.show}
         isVertical={isVertical}
         theme={theme}
         isFactMode={inFunFact}
@@ -730,6 +733,8 @@ const ShortsLayout: React.FC<LayoutProps> = ({
           // Fact bölümü 1/3 büyütüldü (0.30 → 0.40) - kullanıcı talebi
           const factBoxWidth = contentWidth;
           const factBoxHeight = Math.floor(height * 0.43);
+          // Beyaz kutu resmin altinda KALAN alana sigar (ekrandan tasmaz)
+          const factPanelHeight = height - bodyTop - bodyBottom - factBoxHeight;
           const factImageSrc = funFactImageSrc || imageSrc;
           // SLOT BAZLI: fact videosu > soru videosu (kaldigi yerden surer) > fact gorseli
           const factVideoSrc = funFactVideoSrc || videoSrc;
@@ -766,7 +771,7 @@ const ShortsLayout: React.FC<LayoutProps> = ({
                   showFrame={phases.funFact}
                   isVertical
                   boxWidth={factBoxWidth}
-                  boxHeight={factBoxHeight}
+                  boxHeight={factPanelHeight}
                 />
               </div>
             </>
@@ -1168,7 +1173,7 @@ const FunFactPanel: React.FC<FunFactPanelProps> = ({
   hideGlasses,
 }) => {
   const frame = useCurrentFrame();
-  const { fps, height } = useVideoConfig();
+  const { fps } = useVideoConfig();
 
   // Kart enter animasyonu
   const cardAnim = spring({
@@ -1199,20 +1204,25 @@ const FunFactPanel: React.FC<FunFactPanelProps> = ({
   const paddingX = isVertical ? 36 : 50;
   const paddingY = isVertical ? 36 : 44;
   const innerWidth = boxWidth - paddingX * 2;
-  const innerHeight = boxHeight - paddingY * 2;
+  const innerHeight = boxHeight - paddingY * 2 - 16; // 16: ust+alt sari cizgi
 
   // GERÇEK DİNAMİK FONT (binary search ile tam doldur - **marker'ları sayma)
   const textForFit = text.replace(/\*\*/g, "");
-  const fittedFont = calculateFitFont(
+  const fitFor = (h: number) => calculateFitFont(
     textForFit,
     innerWidth,
-    innerHeight,
+    h,
     isVertical ? 28 : 32,   // min
     isVertical ? 96 : 110,  // max
   );
   
-  const glassesMaxH = Math.floor(height * 0.15);
-  const glassesSize = Math.min(240, glassesMaxH);
+  // EMOJI metnin ALTINDA, kutunun icinde. YAZI ONCELIKLI: metin uzunsa emoji kuculur, yetmezse gizlenir.
+  const EMOJI_GAP = 60;       // ziplama + yaylanma payi dahil, gorunen bosluk hep 40px ustunde
+  const RAHAT_FONT = 72;      // emoji yuzunden yazi bunun altina inmez
+  const emojiPx = hideGlasses
+    ? 0
+    : [170, 110].find((px) => fitFor(innerHeight - px - EMOJI_GAP) >= RAHAT_FONT) ?? 0;
+  const fittedFont = fitFor(emojiPx ? innerHeight - emojiPx - EMOJI_GAP : innerHeight);
   
   return (
     <div
@@ -1238,6 +1248,8 @@ const FunFactPanel: React.FC<FunFactPanelProps> = ({
           width: boxWidth,
           height: boxHeight,
           display: "flex",
+          flexDirection: "column",
+          gap: EMOJI_GAP,
           alignItems: "center",
           justifyContent: "center",
           boxSizing: "border-box",
@@ -1245,6 +1257,7 @@ const FunFactPanel: React.FC<FunFactPanelProps> = ({
       >
         <div
           style={{
+            flexShrink: 0,
             fontSize: fittedFont,
             fontFamily: FONTS.display,
             fontWeight: 900,
@@ -1257,16 +1270,15 @@ const FunFactPanel: React.FC<FunFactPanelProps> = ({
         >
           <HighlightedText text={text} baseColor={BRAND.black} />
         </div>
-      </div>
-      
-      {/* Gözlük - PNG, animasyonlu göz bebekleri (hideGlasses true ise gizle - long fact yan yana layout için) */}
-      {!hideGlasses && (
-        <div style={{ position: "absolute", bottom: 30, left: 0, right: 0, display: "flex", justifyContent: "center", opacity: glassesOpacity }}>
-          <div style={{ transform: `scale(${glassesScale}) rotate(${glassesRotate}deg) translateY(${glassesIdleBounce}px)` }}>
-            <AnimatedGlasses width={glassesSize} height={Math.floor(glassesSize / (458 / 223))} frame={frame} />
+        {/* Gözlüklü emoji - metnin altında */}
+        {emojiPx > 0 && (
+          <div style={{ flexShrink: 0, height: emojiPx, display: "flex", alignItems: "center", justifyContent: "center", opacity: glassesOpacity }}>
+            <div style={{ transform: `scale(${glassesScale}) rotate(${glassesRotate}deg) translateY(${glassesIdleBounce}px)` }}>
+              <AnimatedGlasses width={emojiPx * 1.4} height={emojiPx} frame={frame} />
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 };
