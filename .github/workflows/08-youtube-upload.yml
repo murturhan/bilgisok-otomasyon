@@ -1,3 +1,4 @@
+# REV 001/25ARA26 - baslik, aciklama, video_dosya_id, sadece_kontrol inputlari
 name: 08 - YouTube Upload
 on:
   repository_dispatch:
@@ -11,6 +12,23 @@ on:
         description: 'Privacy (private/unlisted/public)'
         required: false
         default: 'private'
+      baslik:
+        description: 'YouTube başlığı (boşsa job başlığı)'
+        required: false
+        default: ''
+      aciklama:
+        description: 'YouTube açıklaması (boşsa job açıklaması)'
+        required: false
+        default: ''
+      video_dosya_id:
+        description: 'Drive video dosya ID (boşsa en son video)'
+        required: false
+        default: ''
+      sadece_kontrol:
+        description: 'Yüklemeden sadece dosya + kanal + metadata yaz'
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   youtube-upload:
@@ -58,5 +76,9 @@ jobs:
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           YOUTUBE_PRIVACY: ${{ steps.params.outputs.privacy }}
+          YT_BASLIK: ${{ github.event.inputs.baslik }}
+          YT_ACIKLAMA: ${{ github.event.inputs.aciklama }}
+          VIDEO_DOSYA_ID: ${{ github.event.inputs.video_dosya_id }}
+          SADECE_KONTROL: ${{ github.event.inputs.sadece_kontrol }}
           JOB_ID: ${{ steps.params.outputs.job_id }}
         run: node scripts/08-youtube-upload.js

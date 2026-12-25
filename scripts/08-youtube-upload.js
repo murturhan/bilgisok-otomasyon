@@ -1,3 +1,4 @@
+// REV 007/25ARA26 - Bilgisok metadata temizlendi (Ingilizce GeniMini), kids-quiz-* videolari bulunur, baslik/aciklama/dosya secimi disaridan verilebilir, yanlis kanal korumasi
 // REV 006/19SEP26 - hata bildirimi: Telegram ILK + duz metin, sessiz yutma kaldirildi
 /**
  * 08 - YouTube Upload
@@ -23,6 +24,10 @@ const {
   YOUTUBE_CLIENT_SECRET,
   YOUTUBE_REFRESH_TOKEN,
   YOUTUBE_PRIVACY,
+  YT_BASLIK,        // bos ise job.baslik
+  YT_ACIKLAMA,      // bos ise job.aciklama
+  VIDEO_DOSYA_ID,   // bos ise en son yuklenen video
+  SADECE_KONTROL,   // "true": dosya + kanal + metadata yazilir, YUKLENMEZ
 } = process.env;
 
 const TMP_DIR = "/tmp/youtube-upload";
@@ -69,9 +74,10 @@ async function main() {
     console.log(`Job: ${JOB_ID}`);
     const job = await jobOku(JOB_ID);
     
-    if (!job.baslik) throw new Error("Başlık yok!");
+    const baslik = (YT_BASLIK || job.baslik || "").trim();
+    if (!baslik) throw new Error("Başlık yok!");
     
-    console.log(`📌 Başlık: ${job.baslik}`);
+    console.log(`📌 Başlık: ${baslik}`);
     console.log(`🔒 Privacy: ${PRIVACY}`);
     
     fs.rmSync(TMP_DIR, { recursive: true, force: true });
@@ -85,13 +91,16 @@ async function main() {
     if (videoKlasorler.length === 0) throw new Error("07-video klasörü yok");
     
     const videolar = await driveKlasorIcerigi(videoKlasorler[0].id, driveAuth);
-    const finalVideos = videolar.filter(v => v.name.startsWith("final-") && v.name.endsWith(".mp4"));
+    const finalVideos = videolar.filter(v => /^(final|kids-quiz)-.*\.mp4$/.test(v.name));
     
     if (finalVideos.length === 0) throw new Error("Final video bulunamadı!");
     
     // En son yüklenen
-    const videoDosya = finalVideos.sort((a, b) => b.name.localeCompare(a.name))[0];
-    console.log(`  ✓ Video: ${videoDosya.name} (${(parseInt(videoDosya.size) / 1024 / 1024).toFixed(1)}MB)`);
+    const videoDosya = VIDEO_DOSYA_ID
+      ? finalVideos.find(v => v.id === VIDEO_DOSYA_ID)
+      : finalVideos.sort((a, b) => b.name.localeCompare(a.name))[0];
+    if (!videoDosya) throw new Error(`İstenen video 07-video klasöründe yok: ${VIDEO_DOSYA_ID}`);
+    console.log(`  ✓ Video: ${videoDosya.name} (${videoDosya.size} bayt, ${(parseInt(videoDosya.size) / 1024 / 1024).toFixed(1)}MB, id=${videoDosya.id})`);
     
     const videoYol = path.join(TMP_DIR, "video.mp4");
     await driveIndir(videoDosya.id, videoYol, driveAuth);
@@ -124,29 +133,41 @@ async function main() {
     const youtubeAuth = getYouTubeAuth();
     const youtube = google.youtube({ version: "v3", auth: youtubeAuth });
     
-    // Başlık ":" ile ana ve alt'a ayrılmış olabilir, YouTube için tek satır kullan
-    const fullTitle = job.baslik.length > 100 ? job.baslik.substring(0, 100) : job.baslik;
-    
-    // Açıklama: aciklama + footer
-    let description = job.aciklama || "";
-    description += "\n\n━━━━━━━━━━━━━━━━━━━━━━━\n";
-    description += "📺 Kanalımıza abone olmayı unutmayın!\n";
-    description += "🔔 Bildirim zilini açın\n";
-    description += "👍 Videoyu beğendiyseniz like atın\n\n";
-    description += "#tarih #antiktarih #belgesel #bilgisok";
-    
-    if (job.tarihi_donem) {
-      description += `\n\nTarihi dönem: ${job.tarihi_donem}`;
+    // YANLIŞ KANAL KORUMASI: anahtarlar baska kanala bagliysa yukleme YAPILMAZ
+    const kanalRes = await youtube.channels.list({ part: ["snippet"], mine: true });
+    const kanal = kanalRes.data.items?.[0];
+    console.log(`  Kanal: ${kanal?.snippet?.title || "YOK"} (${kanal?.snippet?.customUrl || "-"}, ${kanal?.id || "-"})`);
+    if (!/geni\s*mini/i.test(kanal?.snippet?.title || "")) {
+      throw new Error(`YANLIS KANAL: anahtarlar "${kanal?.snippet?.title || "bilinmeyen"}" kanalina bagli, GeniMini Tests degil. Yukleme yapilmadi.`);
     }
     
+    // Başlık ":" ile ana ve alt'a ayrılmış olabilir, YouTube için tek satır kullan
+    const fullTitle = baslik.length > 100 ? baslik.substring(0, 100) : baslik;
+    
+    // Açıklama: aciklama + footer
+    let description = (YT_ACIKLAMA || job.aciklama || "").trim();
+    description += "\n\n━━━━━━━━━━━━━━━━━━━━━━━\n";
+    description += "🦊 New kids quiz every day on GeniMini Tests\n";
+    description += "👍 Subscribe and turn on notifications\n\n";
+    description += "#shorts #kidsquiz #babyanimals";
+    
     // Tags: konudan üret
-    const tags = ["tarih", "antik tarih", "belgesel", "bilgisok"];
-    const konuKelimeler = (job.konu || "").split(/[\s,:\-]+/).filter(k => k.length > 3).slice(0, 5);
-    tags.push(...konuKelimeler);
+    const tags = ["kids quiz", "animal quiz for kids", "baby animals",
+      "baby animal names", "learning for kids", "preschool", "quiz"];
+    // Sadece konunun ILK cumlesi: devami uretim talimati ("Each question shows..."), etiket olmaz
+    const konuKelimeler = (job.konu || "").split(/[.!?\n]/)[0].toLowerCase()
+      .split(/[\s,:\-]+/).filter(k => k.length > 3).slice(0, 5);
+    tags.push(...konuKelimeler.filter((k, i) => !tags.includes(k) && konuKelimeler.indexOf(k) === i));
     
     console.log(`  Başlık: ${fullTitle}`);
     console.log(`  Tags: ${tags.join(", ")}`);
     console.log(`  Privacy: ${PRIVACY}`);
+    console.log(`  Açıklama:\n${description}`);
+    
+    if (SADECE_KONTROL === "true") {
+      console.log("🔎 SADECE KONTROL: yükleme yapılmadı.");
+      process.exit(0);
+    }
     
     const uploadBaslangic = Date.now();
     
@@ -158,8 +179,8 @@ async function main() {
           description: description,
           tags: tags,
           categoryId: "27", // Education kategorisi
-          defaultLanguage: "tr",
-          defaultAudioLanguage: "tr",
+          defaultLanguage: "en",
+          defaultAudioLanguage: "en",
         },
         status: {
           privacyStatus: PRIVACY,
@@ -177,6 +198,12 @@ async function main() {
     
     console.log(`✅ Yüklendi: ${videoUrl}`);
     console.log(`   Süre: ${uploadSure}s`);
+    // YouTube'un KAYDETTIGI degerler (gonderdigimiz degil, donen cevap)
+    const yt = uploadResponse.data;
+    console.log(`   YT kanal: ${yt.snippet?.channelTitle}`);
+    console.log(`   YT baslik: ${yt.snippet?.title}`);
+    console.log(`   YT etiketler: ${(yt.snippet?.tags || []).join(", ")}`);
+    console.log(`   YT kategori: ${yt.snippet?.categoryId}, privacy: ${yt.status?.privacyStatus}, selfDeclaredMadeForKids: ${yt.status?.selfDeclaredMadeForKids}, madeForKids: ${yt.status?.madeForKids}`);
     
     // 4. Thumbnail ayarla (varsa)
     if (thumbYol) {
