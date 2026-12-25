@@ -720,6 +720,26 @@ async function main() {
     for (const seg of segmentsManifest.segments) {
       segByKey[seg.key] = seg;
     }
+
+    // GECICI DAL: sadece U2612256991L - sik sirasi degisti (A,B,C), ses ayni kayittan yeniden dizildi
+    if (JOB_ID !== "U2612256991L") throw new Error("Bu dal sadece U2612256991L icin");
+    {
+      const sira = [[0, 1, 2], [1, 0, 2], [2, 1, 0]];
+      const beklenen = ["Joey,Pup,Cub", "Cub,Fawn,Kit", "Fawn,Calf,Foal"];
+      for (let i = 0; i < 3; i++) {
+        const q = questions[i];
+        if (q.options.join() !== beklenen[i]) throw new Error(`Soru ${i + 1} siklari beklenen gibi degil: ${q.options}`);
+        for (const k of ["options", "option_flags", "option_emojis"]) if (Array.isArray(q[k])) q[k] = sira[i].map((x) => q[k][x]);
+        q.correct_answer = sira[i].indexOf(q.correct_answer);
+        console.log(`✓ Soru ${i + 1}: ${q.options.join(" / ")} -> dogru ${"ABC"[q.correct_answer]}`);
+      }
+      for (const key of ["q02-question", "q02-answer", "q03-question", "q03-answer"]) {
+        const kaynak = path.resolve(process.cwd(), "gecici", `${key}.mp3`);
+        fs.copyFileSync(kaynak, path.join(REMOTION_PUBLIC, "audio", segByKey[key].filename));
+        const { stdout } = await execAsync(`ffprobe -v error -show_entries format=duration -of csv=p=0 "${kaynak}"`);
+        segByKey[key].duration = parseFloat(stdout);
+      }
+    }
     
     for (let i = 0; i < soruSayisi; i++) {
       const idx = String(i + 1).padStart(2, "0");
