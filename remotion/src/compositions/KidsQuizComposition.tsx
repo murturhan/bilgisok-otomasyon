@@ -1,3 +1,4 @@
+// REV 022/25ARA26 - intro kapaliyken (introFrames=0) selamlama sesi ve konu duyurusu eklenmez, 0 kareli bolum olusmaz
 // REV 021/19SEP26 - ses seviyeleri: sabit sayilar SES.* ile degistirildi, konusma+muzik yukseltildi
 import React from "react";
 import {
@@ -180,14 +181,14 @@ export const KidsQuizComposition: React.FC<QuizCompositionProps> = ({
         </Sequence>
       )}
 
-      {!is_test_mode && intro_audio_path && (
+      {!is_test_mode && introFrames > 0 && intro_audio_path && (
         <Sequence from={0} durationInFrames={introFrames}>
           <Audio src={staticFile(intro_audio_path)} volume={SES.KONUSMA_INTRO_OUTRO} />
         </Sequence>
       )}
       
       {/* TOPIC ANNOUNCEMENT - test modunda atlanır */}
-      {!is_test_mode && topic_announce_path && (
+      {!is_test_mode && introFrames > 0 && topic_announce_path && (
         <Sequence
           from={Math.ceil(jess_intro_video_duration * FPS) + Math.floor(FPS * 0.4)}
           durationInFrames={Math.ceil(topic_announce_duration * FPS)}
