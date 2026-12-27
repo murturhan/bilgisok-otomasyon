@@ -100,6 +100,7 @@ async function comfyAc(gecici) {
   if (process.env.COMFY_URL) throw new Error(`COMFY_URL verildi ama cevap yok: ${COMFY}`);
   const python = path.join(COMFY_DIR, "python_embeded", "python.exe");
   if (!fs.existsSync(python)) throw new Error(`ComfyUI bulunamadi: ${python} (COMFY_DIR ile ver)`);
+  for (const k of ["output", "temp", "user"]) fs.mkdirSync(path.join(gecici, k), { recursive: true }); // user klasoru yoksa ComfyUI acilmaz
   const logYol = path.join(gecici, "comfyui.log");
   const log = fs.openSync(logYol, "w");
   const t0 = Date.now();
