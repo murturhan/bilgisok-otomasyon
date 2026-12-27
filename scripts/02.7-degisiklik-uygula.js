@@ -1,3 +1,4 @@
+// REV 026/26ARA26 - Shorts cevap sesi fun fact yerine kisa cevap (lib/kisa-cevap.js); long aynen
 // REV 025/18EKI26 - video raporu: form yukleme hatalari + taninmayan video degeri + video slot sayisi Telegram mesajina
 // REV 024/17EKI26 - custom_*_video artik hazir Drive URL olarak gelebiliyor (onay 2 anlik yukleme), base64 yolu korundu
 // REV 023/19SEP26 - stage=3 gorsel yonetimi: secici FLUX regen (slot bazli) + ortak ses/gorsel ozeti
@@ -25,6 +26,7 @@ import {
 } from "./lib/google.js";
 import { fluxRotationCagri } from "./lib/cloudflare.js";
 import { telegram, telegramHata } from "./lib/telegram.js";
+import { kisaCevap } from "./lib/kisa-cevap.js";
 import { GORSEL_STILLERI, DEFAULT_STIL } from "./lib/gorsel-stilleri.js";
 
 function cleanGorselPrompt(p) {
@@ -622,6 +624,10 @@ async function main() {
 
       // c) Questions array'i yeni sorularla değiştir (eklenmiş, silinmiş, tip değişmiş dahil)
       questionsData.questions = sorular;
+      // SHORTS: onay sayfasi cevap metnini fun fact'li kuruyor, kisa cevaba cevrilir
+      if (questionsData.format === "shorts") {
+        for (const q of sorular) if (q.question_type !== "would_you_rather") q.answer_audio_text = kisaCevap(q);
+      }
       console.log(`questions.json güncellendi: ${sorular.length} soru`);
 
       // d) Drive'a yaz
@@ -842,7 +848,9 @@ async function main() {
       const correctLetter = letters[q.correct_answer];
       const correctOption = q.options[q.correct_answer];
       q.question_audio_text = `Question ${idx + 1}. ${q.question_text} Is it A: ${q.options[0]}, B: ${q.options[1]}, or C: ${q.options[2]}?`;
-      q.answer_audio_text = `The correct answer is ${correctLetter}: ${correctOption}! ${q.fun_fact}`;
+      q.answer_audio_text = questionsData.format === "shorts"
+        ? kisaCevap(q)
+        : `The correct answer is ${correctLetter}: ${correctOption}! ${q.fun_fact}`;
       
       // Custom VIDEO upload (görsel yerine video)
       if (edit.custom_question_video && hazirVideoUrl(edit.custom_question_video)) {

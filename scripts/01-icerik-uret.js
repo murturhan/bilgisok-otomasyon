@@ -1,3 +1,4 @@
+// REV 040/26ARA26 - Shorts: yeni alan cevap_kisa (en fazla 4 kelime), cevap sesi fun fact yerine bunu okur; long aynen
 // REV 039/25ARA26 - Shorts engeli kaldirildi
 // REV 038/25DEC26 - yeni alan: anahtar (ekrandaki en fazla iki kelimelik soru ozeti, ? isaretini Remotion ekler)
 // REV 037/25DEC26 - fun_fact cevabi tekrar etmez; yarim cumle kesmesi kalkti (sigan tam cumle yoksa UZUN BIRAKILDI); Venus ornegi duzeltildi
@@ -18,6 +19,7 @@
 import fs from "fs";
 import path from "path";
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { kisaCevap } from "./lib/kisa-cevap.js";
 import {
   konuHavuzundanAl,
   jobOlustur,
@@ -364,7 +366,11 @@ Each question object MUST have ALL these fields:
     "Venus spins the opposite way to Earth."
   * Do not reuse the example sentences. They show length and tone only.
 - **question_audio_text**: Full sentence Jess SPEAKS when posing the question (includes all 3 options)
-- **answer_audio_text**: Full sentence Jess SPEAKS when revealing the answer (includes fun fact)
+- **answer_audio_text**: Full sentence Jess SPEAKS when revealing the answer (includes fun fact)${FORMAT === "shorts" ? `
+- **cevap_kisa**: The short sentence Jess SPEAKS at the reveal. AT MOST 4 WORDS, a natural sentence that contains the correct option exactly as written in options (letter case may change)
+  * Use the right article or none. No letter (A/B/C), no fun fact, no emoji. End with an exclamation mark
+  * If the option is too long for 4 words, write only the option
+  * Examples: "It's a joey!", "It's Italy!", "They're triceratops!", "Giant Pacific Octopus!"` : ""}
 
 ═══════════════════════════════════════════════════
 TITLE & METADATA
@@ -485,7 +491,8 @@ JSON OUTPUT (must be valid JSON, no markdown):
       "difficulty": "easy",
       "fun_fact": "One sentence, max ${FUN_FACT_MAX} characters, no exclamation mark.",
       "question_audio_text": "Question N. [question_text] Is it A: [opt1], B: [opt2], C: [opt3], or D: [opt4]?",
-      "answer_audio_text": "The correct answer is [Letter]: [correct option]! [fun_fact]"
+      "answer_audio_text": "The correct answer is [Letter]: [correct option]! [fun_fact]"${FORMAT === "shorts" ? `,
+      "cevap_kisa": "It's a [correct option]!"` : ""}
     }
   ]
 }
@@ -798,7 +805,9 @@ TOPIC EMOJIS (for intro screen emoji band)
           q.question_audio_text = `Question ${i+1}. ${q.question_text} Is it ` +
             q.options.map((opt, j) => `${letters[j]}: ${opt}`).join(", ") + "?";
           const letter = letters[q.correct_answer];
-          q.answer_audio_text = `The correct answer is ${letter}: ${q.options[q.correct_answer]}! ${q.fun_fact}`;
+          q.answer_audio_text = FORMAT === "shorts"
+            ? kisaCevap(q)
+            : `The correct answer is ${letter}: ${q.options[q.correct_answer]}! ${q.fun_fact}`;
         }
       }
       

@@ -1,3 +1,4 @@
+// REV 004/26ARA26 - shorts: sahne 4 kisa cevap kadar (en az 2s); long hesabi aynen
 // REV 003/29MAY26 - WyrPhases eklendi
 /**
  * Soru başına faz timing'leri (Quiz Blitz tarzı, çocuk hızında)
@@ -29,7 +30,7 @@ export interface QuestionPhases {
  * Bir sorunun tüm fazlarının başlangıç frame'lerini hesapla
  * Her faz local frame (soru başlangıcından itibaren)
  */
-export function computeQuestionPhases(question: Question): QuestionPhases {
+export function computeQuestionPhases(question: Question, shorts: boolean = false): QuestionPhases {
   // Show fazı: Question audio kadar (en az 1s)
   const showDuration = Math.max(
     FIXED_FRAMES.showMin,
@@ -41,6 +42,18 @@ export function computeQuestionPhases(question: Question): QuestionPhases {
   const drumRoll = countdown + FIXED_FRAMES.countdown;
   const silentPause = drumRoll + FIXED_FRAMES.drumRoll;
   const reveal = silentPause + FIXED_FRAMES.silentPause;
+  
+  // SHORTS: sahne 4 yalnizca kisa cevap kadar surer; gecis payi (whoosh) bu surenin icinde
+  if (shorts) {
+    const end = reveal + Math.max(
+      FIXED_FRAMES.shortsAnswerMin,
+      Math.ceil(question.answer_audio_duration * FPS) + FIXED_FRAMES.transition
+    );
+    return {
+      show, countdown, drumRoll, silentPause, reveal,
+      funFact: reveal + FIXED_FRAMES.shortsReveal, transition: end - FIXED_FRAMES.transition, end,
+    };
+  }
   
   // FunFact fazı: Answer audio kadar veya sabit (hangisi büyükse)
   // Ama önce 2s correct reveal animasyonu var
@@ -83,9 +96,9 @@ export function computeWyrPhases(question: WouldYouRatherQuestion): WyrPhases {
   return { show, countdown, timerEnd, silentPause, reveal, reaction, transition, end };
 }
 
-export function computeAnyQuestionEnd(question: AnyQuestion): number {
+export function computeAnyQuestionEnd(question: AnyQuestion, shorts: boolean = false): number {
   if (isWyrQuestion(question)) return computeWyrPhases(question).end;
-  return computeQuestionPhases(question as Question).end;
+  return computeQuestionPhases(question as Question, shorts).end;
 }
 
 /**
@@ -94,13 +107,14 @@ export function computeAnyQuestionEnd(question: AnyQuestion): number {
 export function questionStartFrame(
   questionIndex: number,
   introAudioDuration: number,
-  questions: AnyQuestion[]
+  questions: AnyQuestion[],
+  shorts: boolean = false
 ): number {
   const introFrames = Math.ceil(introAudioDuration * FPS);
   let frame = introFrames;
 
   for (let i = 0; i < questionIndex; i++) {
-    frame += computeAnyQuestionEnd(questions[i]);
+    frame += computeAnyQuestionEnd(questions[i], shorts);
   }
 
   return frame;
@@ -111,9 +125,10 @@ export function questionStartFrame(
  */
 export function outroStartFrame(
   introAudioDuration: number,
-  questions: AnyQuestion[]
+  questions: AnyQuestion[],
+  shorts: boolean = false
 ): number {
-  return questionStartFrame(questions.length, introAudioDuration, questions);
+  return questionStartFrame(questions.length, introAudioDuration, questions, shorts);
 }
 
 /**
@@ -123,9 +138,10 @@ export function totalDurationFrames(
   introAudioDuration: number,
   outroAudioDuration: number,
   questions: AnyQuestion[],
-  skipOutro: boolean = false
+  skipOutro: boolean = false,
+  shorts: boolean = false
 ): number {
-  const questionsEnd = outroStartFrame(introAudioDuration, questions);
+  const questionsEnd = outroStartFrame(introAudioDuration, questions, shorts);
   if (skipOutro) return questionsEnd;
   const outroFrames = Math.ceil(outroAudioDuration * FPS);
   return questionsEnd + outroFrames + APPLAUSE_DELAY_FRAMES;

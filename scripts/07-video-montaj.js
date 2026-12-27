@@ -1,3 +1,4 @@
+// REV 029/26ARA26 - Jess pozlari tam adla eslesir (jess-question.png); adinda question gecen baska PNG asil pozun ustune yazamaz
 // REV 028/25ARA26 - Shorts engeli kaldirildi
 // REV 027/19EKI26 - video sureleri ffprobe ile olculup inputProps.video_durations olarak Remotion'a verilir (sabit 5s dongu kalkti)
 // REV 025/19SEP26 - loudnorm ciktisina -ar 48000: AAC 96 kHz e tasiniyordu
@@ -408,21 +409,19 @@ async function jessPozlariniIndir(auth, hedefKlasor) {
   if (!GDRIVE_JESS_FOLDER_ID) return {};
   const dosyalar = await driveKlasorIcerigi(GDRIVE_JESS_FOLDER_ID, auth);
   const pngler = dosyalar.filter(d => d.name.toLowerCase().endsWith(".png"));
+  // TAM AD: sadece jess-<poz>.png. Eskiden adinda "question" gecen HER png jess-question.png olarak
+  // yazilirdi; agiz varyanti gibi bir dosya asil pozu bozabilirdi. Varyantlar repo'da: remotion/public/jess-agiz/
+  const POZLAR = ["logo", "intro", "question", "thinking", "correct", "outro"];
   const pozMap = {};
   for (const d of pngler) {
-    const ad = d.name.toLowerCase().replace(".png", "");
-    let pozKey = null;
-    if (ad.includes("logo") || ad.includes("kafa") || ad.includes("head")) pozKey = "logo";
-    else if (ad.includes("intro")) pozKey = "intro";
-    else if (ad.includes("question")) pozKey = "question";
-    else if (ad.includes("thinking")) pozKey = "thinking";
-    else if (ad.includes("correct")) pozKey = "correct";
-    else if (ad.includes("outro")) pozKey = "outro";
-    if (pozKey) {
-      const hedef = path.join(hedefKlasor, `jess-${pozKey}.png`);
-      await driveIndir(d.id, hedef, auth);
-      pozMap[pozKey] = hedef;
+    const pozKey = POZLAR.find((p) => d.name.trim().toLowerCase() === `jess-${p}.png`);
+    if (!pozKey) {
+      console.log(`  ⏭ Jess klasöründe poz olmayan PNG atlandı: ${d.name}`);
+      continue;
     }
+    const hedef = path.join(hedefKlasor, `jess-${pozKey}.png`);
+    await driveIndir(d.id, hedef, auth);
+    pozMap[pozKey] = hedef;
   }
   console.log(`✓ Jess pozları: ${Object.keys(pozMap).join(", ")}`);
   return pozMap;

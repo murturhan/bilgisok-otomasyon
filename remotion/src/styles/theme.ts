@@ -1,3 +1,4 @@
+// REV 004/26ARA26 - shorts sahne 4 sureleri (shortsReveal, shortsAnswerMin)
 // REV 003/25DEC26 - sahne 1 perdesi acildi (fotograf gorunsun)
 // REV 002/25DEC26 - dort sahneli soru ekrani: renkler, Fredoka 700, faz sureleri (4s dusunme blogu, 0.8s reveal)
 // REV 001/19SEP26 - ses seviyeleri shared/ses-seviyeleri.js ten re-export
@@ -201,6 +202,10 @@ export const FIXED_FRAMES = {
   // Fun fact ekranı
   funFact: FPS * 5,        // 5s (çocuk okuma hızı için)
   
+  // SHORTS sahne 4: fun fact metni yok. Cevap ucar, 0.5s sonra fact gorseline gecilir, toplam en az 2s
+  shortsReveal: Math.round(FPS * 0.5),
+  shortsAnswerMin: FPS * 2,
+
   // Sonraki soruya geçiş - daha hissedilir flash + slide efekti (0.5s)
   transition: Math.floor(FPS * 0.5),     // 0.5s = 15 frame, beyaz flash + büyük scale + slide
 };

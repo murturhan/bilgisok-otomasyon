@@ -1,3 +1,4 @@
+// REV 023/26ARA26 - soru sureleri shorts/long icin ayri hesaplanir (isVertical)
 // REV 022/25ARA26 - intro kapaliyken (introFrames=0) selamlama sesi ve konu duyurusu eklenmez, 0 kareli bolum olusmaz
 // REV 021/19SEP26 - ses seviyeleri: sabit sayilar SES.* ile degistirildi, konusma+muzik yukseltildi
 import React from "react";
@@ -71,7 +72,7 @@ export const KidsQuizComposition: React.FC<QuizCompositionProps> = ({
   
   const introFrames = Math.ceil(intro_audio_duration * FPS);
   const outroFrames = Math.ceil(outro_audio_duration * FPS);
-  const outroStart = outroStartFrame(intro_audio_duration, questions as any);
+  const outroStart = outroStartFrame(intro_audio_duration, questions as any, isVertical);
   
   // ─── MUSIC DUCKING ────────────────────────────────
   // Quiz Blitz tarzı: müzik sürekli arka planda, Jess konuşurken duck
@@ -87,7 +88,7 @@ export const KidsQuizComposition: React.FC<QuizCompositionProps> = ({
     let scanFrame = introFrames;
     for (let i = 0; i < questions.length; i++) {
       const isWyr = (questions[i] as any).question_type === "would_you_rather";
-      const qDuration = computeAnyQuestionEnd(questions[i] as any);
+      const qDuration = computeAnyQuestionEnd(questions[i] as any, isVertical);
       const qStart = scanFrame;
       const qEnd = scanFrame + qDuration;
 
@@ -99,7 +100,7 @@ export const KidsQuizComposition: React.FC<QuizCompositionProps> = ({
           if (localFrame >= wyrPhases.reaction && localFrame < wyrPhases.transition) return true;
           return false;
         } else {
-          const phases = computeQuestionPhases(questions[i] as any);
+          const phases = computeQuestionPhases(questions[i] as any, isVertical);
           if (localFrame < phases.countdown) return true;
           if (localFrame >= phases.reveal && localFrame < phases.transition) return true;
           return false;
@@ -114,7 +115,7 @@ export const KidsQuizComposition: React.FC<QuizCompositionProps> = ({
   const isWhooshPlaying = (f: number): boolean => {
     let scanFrame = introFrames;
     for (let i = 0; i < questions.length; i++) {
-      const qDuration = computeAnyQuestionEnd(questions[i] as any);
+      const qDuration = computeAnyQuestionEnd(questions[i] as any, isVertical);
       const qStart = scanFrame;
       const qEnd = scanFrame + qDuration;
       if (f >= qStart && f < qEnd) {
@@ -124,7 +125,7 @@ export const KidsQuizComposition: React.FC<QuizCompositionProps> = ({
         if (isWyr) {
           transStart = computeWyrPhases(questions[i] as unknown as WouldYouRatherQuestion).transition;
         } else {
-          transStart = computeQuestionPhases(questions[i] as any).transition;
+          transStart = computeQuestionPhases(questions[i] as any, isVertical).transition;
         }
         const whooshFrom = Math.max(0, transStart - 5);
         const whooshTo = transStart + FIXED_FRAMES.transition + 10;
@@ -199,7 +200,7 @@ export const KidsQuizComposition: React.FC<QuizCompositionProps> = ({
       
       {/* SORULAR + JESS GEÇİŞLER */}
       {questions.map((q, idx) => {
-        const startFrame = questionStartFrame(idx, intro_audio_duration, questions as any);
+        const startFrame = questionStartFrame(idx, intro_audio_duration, questions as any, isVertical);
         const theme = getThemeForQuestion(idx);
         const isWyr = (q as any).question_type === "would_you_rather";
 
@@ -245,7 +246,7 @@ export const KidsQuizComposition: React.FC<QuizCompositionProps> = ({
           );
         }
 
-        const phases = computeQuestionPhases(q as any);
+        const phases = computeQuestionPhases(q as any, isVertical);
         // ÖNCELİK: YEREL DOSYA (image_path) > uzak URL.
         // 19EYL26: eskiden uploaded_image_url (Drive URL) öndeydi. Chromium bu
         // URL'leri render sırasında AĞDAN çekiyordu; 21 soruluk bir videoda 42
