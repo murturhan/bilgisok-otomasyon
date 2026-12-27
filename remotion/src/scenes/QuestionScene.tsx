@@ -1,3 +1,4 @@
+// REV 042/28ARA26 - shorts: arka plan videosunda blur kaldirildi, parlaklik acildi, sahne 1 perdesi hafifletildi
 // REV 041/26ARA26 - shorts: soru ve anahtar kelime top 150 (ilk satir yildizin yanindan gecer), "Let me think!" balonu kalkti
 // REV 040/26ARA26 - shorts: balon Jess'in ustunde, sahne 4'te fun fact seridi yok (gorsel gecisi duruyor), sure kisaldi
 // REV 039/26ARA26 - shorts: Jess sahne 1'de 1150px ve sese gore hareketli/agizli, sahne 3 boyunca ekranda, balon yaninda
@@ -767,8 +768,8 @@ const ShortsLayout: React.FC<ShortsLayoutProps> = ({
   // Cevabi ele veren gorseller (flu / surpriz) cevaba kadar gizli kalir
   const showMode: string = (question as any).image_show_mode || (question.show_image === false ? "flu" : "net");
   const hide = showMode === "net" ? 0 : 1 - ramp(revealAt, 8);
-  const blur = Math.max(3 * (1 - clear), showMode === "flu" ? 18 * hide : 0);
-  const look = (t: number) => `saturate(${mix(1.2, 1.3, t)}) contrast(${mix(1, 1.08, t)}) brightness(${mix(0.8, 1.04, t)})`;
+  const blur = showMode === "flu" ? 18 * hide : 0;
+  const look = (t: number) => `saturate(${mix(1.25, 1.32, t)}) contrast(${mix(1.02, 1.08, t)}) brightness(${mix(1.08, 1.12, t)})`;
   // SLOT BAZLI: fact videosu > soru videosu (kaldigi yerden surer) > fact gorseli > soru gorseli
   const hasFactLayer = !!funFactVideoSrc || (!videoSrc && !!funFactImageSrc);
 
@@ -841,7 +842,7 @@ const ShortsLayout: React.FC<ShortsLayoutProps> = ({
       )}
 
       {/* PERDELER */}
-      <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 760, opacity: 1 - clear, background: "linear-gradient(180deg, rgba(14,8,46,.84), rgba(14,8,46,.34) 58%, transparent)" }} />
+      <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 620, opacity: 1 - clear, background: "linear-gradient(180deg, rgba(14,8,46,.60), rgba(14,8,46,.16) 58%, transparent)" }} />
       <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 620, opacity: clear, background: "linear-gradient(180deg, rgba(14,8,46,.78), rgba(14,8,46,0))" }} />
       <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: 900, opacity: clear, background: "linear-gradient(0deg, rgba(14,8,46,.88), rgba(14,8,46,0))" }} />
 
