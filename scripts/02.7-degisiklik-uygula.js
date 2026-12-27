@@ -1,3 +1,4 @@
+// REV 028/28ARA26 - ses metni shared/ses-metni.js ortak fonksiyonundan; Kaydet ile degisen segmentler (ses_bekleyen) yeniden seslendirilir
 // REV 027/27ARA26 - Drive'daki video-NN dosyasi (pc-comfy-video.js) soruya kendiliginden baglanir
 // REV 026/26ARA26 - Shorts cevap sesi fun fact yerine kisa cevap (lib/kisa-cevap.js); long aynen
 // REV 025/18EKI26 - video raporu: form yukleme hatalari + taninmayan video degeri + video slot sayisi Telegram mesajina
@@ -28,6 +29,7 @@ import {
 import { fluxRotationCagri } from "./lib/cloudflare.js";
 import { telegram, telegramHata } from "./lib/telegram.js";
 import { kisaCevap } from "./lib/kisa-cevap.js";
+import { sesMetinleriKur } from "../shared/ses-metni.js";
 import { GORSEL_STILLERI, DEFAULT_STIL } from "./lib/gorsel-stilleri.js";
 
 function cleanGorselPrompt(p) {
@@ -533,8 +535,9 @@ async function main() {
       const yenidenUret = sesYenidenUretListesiKur(
         sesMetinleriOnce,
         sesMetinHaritasi(questionsData),
-        elleIsaretli
+        [...elleIsaretli, ...(questionsData.ses_bekleyen || [])]
       );
+      delete questionsData.ses_bekleyen;
 
       // 03-seslendirme bu listeyi okuyup SADECE bunlari TTS e gonderecek
       questionsData.ses_yeniden_uret = yenidenUret;
@@ -892,13 +895,7 @@ async function main() {
       }
 
       // Audio text yeniden hesapla (cevap/şıklar değişmiş olabilir)
-      const letters = ["A", "B", "C"];
-      const correctLetter = letters[q.correct_answer];
-      const correctOption = q.options[q.correct_answer];
-      q.question_audio_text = `Question ${idx + 1}. ${q.question_text} Is it A: ${q.options[0]}, B: ${q.options[1]}, or C: ${q.options[2]}?`;
-      q.answer_audio_text = questionsData.format === "shorts"
-        ? kisaCevap(q)
-        : `The correct answer is ${correctLetter}: ${correctOption}! ${q.fun_fact}`;
+      Object.assign(q, sesMetinleriKur(q, idx, questionsData.format));
       
       // Custom VIDEO upload (görsel yerine video)
       if (edit.custom_question_video && hazirVideoUrl(edit.custom_question_video)) {
@@ -1049,8 +1046,14 @@ async function main() {
     // segment (soru sesi, cevap sesi, konu duyurusu, kapanış) listeye girer.
     const sesYenidenUret = sesYenidenUretListesiKur(
       sesMetinleriOnce,
-      sesMetinHaritasi(questionsData)
+      sesMetinHaritasi(questionsData),
+      questionsData.ses_bekleyen
     );
+    // ses_bekleyen: metni Drive'a onceden yazilmis (Kaydet) ama henuz seslendirilmemis segmentler.
+    // Bu calistirma 03'e gitmiyorsa liste sonraki tura saklanir, yoksa eski mp3 kullanilirdi.
+    const sesCalisacak = APPROVAL !== "regen_only" && (APPROVAL !== "render_only" || konuDuyuruDegisti || jessOutroDegisti);
+    if (sesCalisacak) delete questionsData.ses_bekleyen;
+    else questionsData.ses_bekleyen = sesYenidenUret;
     // İşaret HER ZAMAN yazılır — hiçbir metin değişmediyse BOŞ DİZİ olarak.
     // Alanı SİLMEK 03'ü "tam üretim" moduna sokuyordu: hiçbir şey değişmemişken
     // 44 segmentin tamamı yeniden seslendiriliyordu (kota israfı, doğrulama D).

@@ -1,3 +1,4 @@
+# REV 003/28ARA26 - path filtresine scripts/lib/kisa-cevap.js eklendi
 # REV 002/16SEP26 - --no-bundle kaldirildi + path filtresine shared/ ve bu dosya eklendi
 name: Deploy Cloudflare Worker
 
@@ -8,6 +9,7 @@ on:
       - worker.js
       - wrangler.toml
       - shared/**            # worker.js bunları import ediyor
+      - scripts/lib/kisa-cevap.js  # shared/ses-metni.js uzerinden worker'a giriyor
       - .github/workflows/deploy-worker.yml
   workflow_dispatch:
 

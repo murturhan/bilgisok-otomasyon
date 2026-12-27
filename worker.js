@@ -1,3 +1,4 @@
+// REV 087/28ARA26 - Kaydet ses metinlerini de yeniler (shared/ses-metni.js, 02.7 ile ortak); bos liste kayitli edit'leri silmez
 // REV 086/25ARA26 - Shorts acildi: Telegram engeli silindi, /uret-form format secimi (shorts varsayilan 3 MC)
 // REV 085/27EKI26 - Onay 2: icerik dogrulama (questions[].dogrulama) - supheli kart kenarligi + rozet + gerekce, ustte ozet
 // REV 084/18EKI26 - Onay 2 tek Yukle butonu (gorsel/video tur algilama), slot gorsel+video state temizligi, basarisiz yukleme takibi + submit onayi + edits._yukleme_hatalari
@@ -47,6 +48,7 @@ function stilOptsServer(selected) {
 
 // TEK KAYNAK: Jess giris metni — Remotion ve 03-seslendirme ile AYNI dosya
 import { jessIntroMetni } from "./shared/jess-intro.js";
+import { sesMetinleriKur } from "./shared/ses-metni.js";
 
 export default {
   async fetch(request, env, ctx) {
@@ -357,7 +359,7 @@ async function getGDriveToken(saJson) {
 // ─── Edit yardimcilari (save_only icin) ──────────────────────────
 // Metin edit'lerini job.questions uzerine uygula (custom base64 gorsel + FLUX regen
 // uygulanmaz — onlar render'da 02.7'de yapilir). Reload'da degisiklik gorunsun diye.
-function editTextUygula(questions, edits) {
+function editTextUygula(questions, edits, format) {
   const qs = Array.isArray(questions) ? questions.map((q) => ({ ...q })) : [];
   for (const [k, e] of Object.entries(edits)) {
     if (!/^\d+$/.test(k) || !e) continue;
@@ -380,6 +382,7 @@ function editTextUygula(questions, edits) {
       if (typeof e.jess_reaction === "string") q.jess_reaction = e.jess_reaction;
       if (e.surprise_box_image_url) q.surprise_box_image_url = e.surprise_box_image_url;
     } else {
+      const once = Array.isArray(q.options) ? sesMetinleriKur(q, parseInt(k), format) : {};
       if (typeof e.question_text === "string") q.question_text = e.question_text;
       if (Array.isArray(e.options) && e.options.length === 3) q.options = e.options;
       if (typeof e.correct_answer === "number") q.correct_answer = e.correct_answer;
@@ -389,6 +392,11 @@ function editTextUygula(questions, edits) {
       if (Array.isArray(e.option_flags) && e.option_flags.length === 3) q.option_flags = e.option_flags;
       if (e.regen_question_stili) q.question_image_stili = e.regen_question_stili;
       if (e.regen_fact_stili) q.fact_image_stili = e.regen_fact_stili;
+      // Soru/sik/dogru cevap degistiyse ses metni de yenilenir; degismeyen metin aynen kalir
+      if (Array.isArray(q.options)) {
+        const sonra = sesMetinleriKur(q, parseInt(k), format);
+        for (const alan of Object.keys(sonra)) if (sonra[alan] !== once[alan]) q[alan] = sonra[alan];
+      }
     }
   }
   return qs;
@@ -427,9 +435,13 @@ async function handleSubmit(request, env, url, ctx) {
     const eskiJob = mevcut.data?.job || {};
     // save_only: metin edit'lerini job.questions + baslik'a uygula ki reload'da gorunsun ve kaybolmasin
     const job = isSave
-      ? { ...eskiJob, baslik: video_baslik || eskiJob.baslik, ekran_basligi: ekranBasligiTemiz || eskiJob.ekran_basligi || "", konu_duyuru_audio_text: konuDuyuruTemiz || eskiJob.konu_duyuru_audio_text || "", outro_audio_text: jessOutroTemiz || eskiJob.outro_audio_text || "", questions: editTextUygula(eskiJob.questions || [], edits) }
+      ? { ...eskiJob, baslik: video_baslik || eskiJob.baslik, ekran_basligi: ekranBasligiTemiz || eskiJob.ekran_basligi || "", konu_duyuru_audio_text: konuDuyuruTemiz || eskiJob.konu_duyuru_audio_text || "", outro_audio_text: jessOutroTemiz || eskiJob.outro_audio_text || "", questions: editTextUygula(eskiJob.questions || [], edits, eskiJob.format) }
       : eskiJob;
-    const yeni = { job, edits };
+    // Bos liste ("degisiklik yok" butonlari) Kaydet ile saklanan edit'leri EZMEZ, 02.7 onlari uygular.
+    // Stage-1 formatindaki eski edit'ler tasinmaz (stage-2 02.7'ye sizmasin, bkz. handleStoreJob).
+    const kayitli = mevcut.data?.edits || {};
+    const kayitliKorunsun = Object.keys(edits).length === 0 && !kayitli._stage1_meta;
+    const yeni = { job, edits: kayitliKorunsun ? kayitli : edits };
     const yazildi = await issueGuncelle(mevcut.number, yeni, env);
     // Edit yazimi basarisizsa dispatch ETME — yoksa 02.7 eski/stale edit'leri okur, degisiklik uygulanmaz
     if (!yazildi) {
@@ -437,7 +449,7 @@ async function handleSubmit(request, env, url, ctx) {
     }
     if (isSave) {
       // Drive questions.json'a da metni yaz (best-effort), RENDER TETIKLEME
-      ctx.waitUntil(driveQuestionsGuncelle(eskiJob.drive_folder_id, jobId, video_baslik || eskiJob.baslik, job.questions, env));
+      ctx.waitUntil(driveQuestionsGuncelle(eskiJob.drive_folder_id, jobId, video_baslik || eskiJob.baslik, job.questions, env, true));
       return json({ ok: true, saved: true, summary: editOzet(edits) });
     }
   } else if (isSave) {
@@ -2176,7 +2188,7 @@ async function handleIcerikOnay(request, env, url, ctx) {
 }
 
 // Drive questions.json güncelle (SA ile, hata loglama, worker devam eder)
-async function driveQuestionsGuncelle(driveFolderId, jobId, baslik, sorular, env) {
+async function driveQuestionsGuncelle(driveFolderId, jobId, baslik, sorular, env, sesIsaretle = false) {
   if (!driveFolderId) { console.warn("driveQuestionsGuncelle: drive_folder_id yok"); return; }
   const saJson = env.GDRIVE_SERVICE_ACCOUNT_JSON;
   if (!saJson) { console.warn("driveQuestionsGuncelle: GDRIVE_SERVICE_ACCOUNT_JSON yok"); return; }
@@ -2220,6 +2232,18 @@ async function driveQuestionsGuncelle(driveFolderId, jobId, baslik, sorular, env
       existing = await readRes.json().catch(() => ({}));
     }
     const updated = { ...existing, baslik, questions: sorular, job_id: jobId };
+    if (sesIsaretle) {
+      // Metin burada degistigi icin 02.7 farki goremez; degisen segmentleri birak ki eski mp3 kullanilmasin
+      const bekleyen = new Set(existing.ses_bekleyen || []);
+      sorular.forEach((q, i) => {
+        const eski = existing.questions?.[i];
+        if (!eski) return;
+        const no = "q" + String(i + 1).padStart(2, "0");
+        if ((q.question_audio_text || "") !== (eski.question_audio_text || "")) bekleyen.add(no + "-question");
+        if ((q.answer_audio_text || "") !== (eski.answer_audio_text || "")) bekleyen.add(no + "-answer");
+      });
+      updated.ses_bekleyen = [...bekleyen];
+    }
     const content = JSON.stringify(updated, null, 2);
     const boundary = "-------314159265358979323846";
 

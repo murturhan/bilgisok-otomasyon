@@ -1,3 +1,4 @@
+// REV 015/28ARA26 - cevap_kisa Onay 2 payloadina tasinir (Kaydet onu siliyordu, kisa cevap "Kid!" oluyordu)
 // REV 014/27EKI26 - questions[].dogrulama (01 icerik dogrulama) Onay 2 payloadina tasinir
 // REV 013/19SEP26 - arka plan gorseli (url + prompt) payloada: son onay formu gorsel yonetimi
 /**
@@ -364,6 +365,7 @@ async function main() {
           // Son onay formu (stage=3) ses metin kutularini bunlardan doldurur
           question_audio_text: q.question_audio_text || "",
           answer_audio_text: q.answer_audio_text || "",
+          cevap_kisa: q.cevap_kisa || "",
           // Icerik dogrulama (01) — Onay 2 formunda supheli isareti
           dogrulama: q.dogrulama || null,
         };
