@@ -1,3 +1,4 @@
+// REV 027/27ARA26 - Drive'daki video-NN dosyasi (pc-comfy-video.js) soruya kendiliginden baglanir
 // REV 026/26ARA26 - Shorts cevap sesi fun fact yerine kisa cevap (lib/kisa-cevap.js); long aynen
 // REV 025/18EKI26 - video raporu: form yukleme hatalari + taninmayan video degeri + video slot sayisi Telegram mesajina
 // REV 024/17EKI26 - custom_*_video artik hazir Drive URL olarak gelebiliyor (onay 2 anlik yukleme), base64 yolu korundu
@@ -296,6 +297,53 @@ async function driveVideoYukle(slot, decoded, gorselKlasorId) {
   } finally {
     try { fs.unlinkSync(filepath); } catch (e) {}
   }
+}
+
+/**
+ * Drive'da duran video-NN dosyalarini sorulara bagla (pc-comfy-video.js sadece yukler, URL yazmaz).
+ * Slot basina EN YENI video. Baglanmayan durumlar:
+ *   - slotun gorseli videodan yeni: kullanici slotu bilerek gorsele cevirmis
+ *   - bu turda o slot icin gorsel yeniden uretimi / yukleme istenmis
+ * Doner: baglanan slot etiketleri.
+ */
+async function videolariBagla(questions, edits, gorselKlasorId) {
+  const drive = google.drive({ version: "v3", auth: getOAuthClient() });
+  const res = await drive.files.list({
+    q: `'${gorselKlasorId}' in parents and trashed=false`,
+    fields: "files(id, name, createdTime)",
+    pageSize: 1000,
+  });
+  const enYeni = { video: {}, gorsel: {} };
+  for (const f of res.data.files || []) {
+    const m = String(f.name || "").match(/^(video|gorsel)-(\d+)[-.]/);
+    if (!m) continue;
+    const slot = parseInt(m[2], 10), zaman = Date.parse(f.createdTime) || 0;
+    if (!enYeni[m[1]][slot] || zaman > enYeni[m[1]][slot].zaman) enYeni[m[1]][slot] = { id: f.id, name: f.name, zaman };
+  }
+  const baglanan = [];
+  questions.forEach((q, i) => {
+    const wyr = q.question_type === "would_you_rather";
+    const e = edits[i] || {};
+    for (const tip of ["question", "fact"]) {
+      const slot = slotForQuestion(i, tip);
+      const v = enYeni.video[slot];
+      if (!v) continue;
+      const gorselIstendi = tip === "question"
+        ? (wyr ? e.custom_visible_image || e.regen_visible_image : e.custom_question_image || e.regen_question_image)
+        : (wyr ? e.custom_surprise_image || e.regen_surprise_image : e.custom_fact_image || e.regen_fact_image);
+      if (gorselIstendi || (enYeni.gorsel[slot]?.zaman || 0) > v.zaman) {
+        console.log(`Video baglanmadi (slot ${slot} gorsele cevrilmis): ${v.name}`);
+        continue;
+      }
+      const hedef = !wyr ? q : tip === "question" ? (q.visible_option ||= {}) : (q.surprise_option ||= {});
+      const alan = !wyr ? (tip === "question" ? "question_video_url" : "fun_fact_video_url") : (tip === "question" ? "video_url" : "surprise_video_url");
+      if (String(hedef[alan] || "").includes(v.id)) continue; // zaten bagli
+      hedef[alan] = `https://drive.google.com/uc?export=download&confirm=t&id=${v.id}`;
+      baglanan.push(`soru ${i + 1} ${tip === "question" ? "soru" : "fact"}`);
+      console.log(`Video baglandi: ${v.name} -> soru ${i + 1} (${alan})`);
+    }
+  });
+  return baglanan;
 }
 
 /**
@@ -935,6 +983,15 @@ async function main() {
       }
     }
     
+    // 5a. Drive'daki video-NN dosyalarini sorulara bagla
+    try {
+      const baglanan = await videolariBagla(questionsData.questions || [], edits, gorselKlasorId);
+      console.log(`Video baglama: ${baglanan.length ? baglanan.join(", ") : "yeni baglanan yok"}`);
+    } catch (e) {
+      console.warn(`Video baglama hatasi (devam): ${e.message}`);
+      videoSorunlari.push(`Drive'daki videolar sorulara baglanamadi: ${e.message}`);
+    }
+
     // 5b. topic_emojis güncelle (edits içinde "topic_emojis" anahtarı varsa)
     if (Array.isArray(edits.topic_emojis) && edits.topic_emojis.length > 0) {
       questionsData.topic_emojis = edits.topic_emojis;
